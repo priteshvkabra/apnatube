@@ -87,11 +87,6 @@ h1{font-size:30px;line-height:1.12;font-weight:540;letter-spacing:-.022em;text-w
 .tab[aria-current] svg{fill:currentColor}
 .tab.plus i{width:42px;height:42px;border-radius:50%;background:var(--fill);color:var(--ink);display:grid;place-items:center}
 svg[data-solid]{fill:currentColor;stroke:none}
-.week{display:flex;align-items:center;gap:12px;color:var(--soft);font-size:14px;padding-bottom:28px;font-variant-numeric:tabular-nums}
-.days{display:flex;gap:6px}
-.days i{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--stack)}
-.days i.now{border-color:var(--ink)}
-.days i.on{background:var(--ink);border-color:var(--ink)}
 .shelf{margin-bottom:32px}
 .shelf-head{display:flex;align-items:center;gap:4px;min-height:44px;max-width:100%;text-align:left}
 .shelf-head h2,.queue-head h3{font-size:18px;line-height:1.25;font-weight:520;letter-spacing:-.014em;overflow-wrap:anywhere;min-width:0}
@@ -203,6 +198,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog[open]{animation:rise .24s cubic-bezier(.2,.85,.25,1)}
 @keyframes rise{from{transform:translateY(28px);opacity:0}}
 .menu-title{color:var(--soft);font-size:14px;padding-bottom:6px;overflow-wrap:anywhere}
+.ask{font-size:18px;line-height:1.3;font-weight:500;letter-spacing:-.014em;overflow-wrap:anywhere;padding-top:2px}
+.pair{display:flex;gap:10px;padding:20px 0 4px}.pair .btn{flex:1;padding:0 12px}
 .act{display:flex;align-items:center;gap:16px;width:100%;min-height:50px;text-align:left}
 .act svg{width:20px;height:20px;color:var(--soft)}
 @media(min-width:760px){
@@ -211,6 +208,7 @@ dialog[open]{animation:rise .24s cubic-bezier(.2,.85,.25,1)}
   dialog[open]{animation:drop .14s ease-out}
   @keyframes drop{from{transform:translateY(-6px);opacity:0}}
   .menu-title{display:none}
+  dialog:has(.ask){width:300px;padding:18px}
   .act{min-height:42px;padding:0 12px;gap:14px;font-size:15px;border-radius:6px}.act:hover{background:var(--fill)}
   dialog .line{border:0;min-height:42px;padding:0 12px;font-size:15px}dialog button.line:hover{background:var(--fill);border-radius:6px}
 }
@@ -231,8 +229,8 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:30
 .line:last-of-type{border-bottom:0}
 .line svg{width:20px;height:20px;color:var(--soft)}
 .val{color:var(--soft)}
-.seg{display:flex;gap:8px;padding:14px 0 6px}
-.seg button{min-height:44px;padding:0 16px;border-radius:12px;background:var(--fill);font-weight:470;font-size:15px}
+.seg{display:flex;gap:8px;padding:14px 0 0}
+.seg button{min-height:38px;padding:0 14px;border-radius:12px;background:var(--fill);font-weight:470;font-size:15px}
 .picks{display:flex;align-items:center;gap:4px;padding:0 0 12px;font-variant-numeric:tabular-nums;animation:rise .2s ease-out}
 .picks button{min-width:44px;height:44px;padding:0 10px;border-radius:12px;color:var(--soft)}
 .picks .bare{flex:0 1 58px;text-align:center}
@@ -267,3 +265,7 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:30
 @media(min-width:960px){#view{padding-bottom:28px}}
 @media(hover:none){.tab:hover,.act:hover,dialog button.line:hover{background:none}}
 .blank .tip{margin:28px 0 0;font-size:15px}
+.page .filter{padding-top:14px;padding-bottom:4px}.chip svg{width:16px;height:16px;margin:0 5px 0 -3px}.chip:has(svg){display:inline-flex;align-items:center}
+.save{width:100%;margin-top:20px;padding:12px 24px;overflow-wrap:anywhere}
+.line .text{padding-right:0}
+.out{display:inline-flex;align-items:center;min-height:44px;margin-top:-12px;color:var(--ink);font-weight:500;text-decoration:none;overflow-wrap:anywhere}

@@ -6,9 +6,9 @@
 const KEY = 'apnatube.v1';
 /* Two parts that must never mix.
    Could be shared one day: collections, and videos (title and channel only).
-   Always private:           seen (progress and counts), at (place in a playlist), days, habit, last.
+   Always private:           seen (progress and counts), at (place in a playlist), habit, last.
    gone remembers what was deleted and when, so a second device can never bring it back. */
-const blank = () => ({ v: 1, collections: [], videos: {}, seen: {}, at: {}, days: {}, habit: {}, gone: {}, last: null });
+const blank = () => ({ v: 1, collections: [], videos: {}, seen: {}, at: {}, habit: {}, gone: {}, last: null });
 let db = blank();
 // If the saved library is ever damaged, use yesterday's copy, and keep the damaged one instead of overwriting it.
 function load() {
@@ -29,7 +29,7 @@ let known = new Map();
 const looksOf = c => JSON.stringify([c.name, c.items]);
 function learnState() { known = new Map(); for (const c of db.collections) { known.set(c.id, looksOf(c)); for (const i of c.items) known.set(i.id, ''); } }
 function stamp() {
-  const t = Date.now(), here = new Set();
+  const t = Date.now(), here = new Set(); delete db.days; // the first release counted minutes a day. Nobody needs that.
   for (const c of db.collections) {
     here.add(c.id); for (const i of c.items) here.add(i.id);
     if (!c.made) c.made = t; if (known.get(c.id) !== looksOf(c)) c.changed = t;
@@ -54,7 +54,6 @@ function merge(base, a, b) { // base: what both started from. a: this tab. b: th
   out.collections = [...best.values()].filter(c => !(gone[c.id] > (c.changed || 0)));
   for (const c of out.collections) { delete gone[c.id]; for (const i of c.items) delete gone[i.id]; } out.gone = gone;
   for (const part of ['videos', 'seen', 'at', 'habit']) { out[part] = Object.assign({}, b[part]); for (const k in a[part]) if (!(k in b[part]) || !same(a[part][k], base[part][k])) out[part][k] = a[part][k]; }
-  out.days = Object.assign({}, b.days); for (const k in a.days) out.days[k] = (b.days[k] || 0) + Math.max(0, a.days[k] - (base.days[k] || 0));
   for (const k of ['last', 'manual', 'rate', 'theatre', 'loop']) if (!same(a[k], base[k])) out[k] = a[k];
   return out;
 }
@@ -251,15 +250,6 @@ function thumb(id, percent, o) {
 }
 const tally = c => { const ids = c.items.flatMap(idsOf); return { all: ids.length, seen: ids.filter(i => vid(i).done).length }; };
 
-const DAY = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function week() { // a quiet look at this week, Monday to Sunday. No streaks to lose.
-  const d = new Date(), today = DAY(d), out = []; d.setDate(d.getDate() - (d.getDay() + 6) % 7);
-  for (let i = 0; i < 7; i++, d.setDate(d.getDate() + 1)) { const k = DAY(d); out.push({ on: (db.days[k] || 0) >= 60, now: k === today, s: db.days[k] || 0 }); }
-  const mins = Math.round(out.reduce((a, x) => a + x.s, 0) / 60);
-  if (!mins) return null;
-  const text = mins < 60 ? `${mins} min this week` : `${Math.floor(mins / 60)} h ${mins % 60 ? mins % 60 + ' min ' : ''}this week`;
-  return h('div', { class: 'week' }, h('span', { class: 'days', 'aria-hidden': 'true' }, out.map(x => h('i', { class: (x.on ? 'on' : '') + (x.now ? ' now' : '') }))), text);
-}
 // What a thing says about itself, in one short line.
 function line(it) {
   if (it.type === 'playlist') { const n = it.ids.filter(i => vid(i).done).length; return n === it.ids.length ? 'Finished' : n ? `${n} of ${it.ids.length} watched` : it.by || 'Playlist'; }
@@ -337,16 +327,16 @@ function drawHome() {
     hero ? feedCard(list[0], true) : '',
     gradually(h('div', { class: 'grid feed' }), list.slice(hero ? 1 : 0), x => feedCard(x)),
     any ? h('div', { class: 'end' }, h('p', null, 'You\u2019re all caught up.'), h('button', { onclick: () => addTo(only && only.id) }, 'Add something new you love'))
-      : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, 'Paste its link. Your best of YouTube starts here.'), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, 'On iPhone, add it to your Home Screen first. Tap Share, then Add to Home Screen.')));
+      : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, 'Paste its link. Your best of YouTube starts here.'), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, 'On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.')));
 }
 function drawShelves() {
   view.replaceChildren(
-    h('header', { class: 'bar main' }, brand(), h('div', { class: 'where' }, h('h1', null, 'Collections'))), week() || '',
+    h('header', { class: 'bar main' }, brand(), h('div', { class: 'where' }, h('h1', null, 'Collections'))),
     ...db.collections.map(c => h('section', { class: 'shelf' },
       h('button', { class: 'shelf-head', onclick: () => go('c/' + c.id) }, h('h2', null, c.name), icon('next')),
       c.items.length ? h('div', { class: 'rail', tabindex: 0, 'aria-label': c.name }, c.items.map(i => card(c, i, e => itemMenu(c, i, e.currentTarget))))
         : h('button', { class: 'hint', onclick: () => addTo(c.id) }, 'Add the first video'))),
-    db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Add a link and name your first one.'), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link')));
+    db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Name one, then fill it with videos you love.'), h('button', { class: 'btn', onclick: () => { addTo(); view.querySelector('.page .chip').click(); } }, 'New collection')));
 }
 function tabs(a) {
   const t = (name, ic, path, on) => h('button', { class: 'tab', 'aria-current': on ? 'page' : null, onclick: () => { if (on && from === path) return scrollTo({ top: 0, behavior: 'smooth' }); go(path); } }, icon(ic), h('span', null, name));
@@ -441,6 +431,14 @@ sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 addEventListener('resize', () => { if (innerWidth >= 760) closeSheet(); });
 const act = (ic, text, fn) => h('button', { class: 'act', onclick: fn }, icon(ic), text);
 const pick = (ic, text, fn) => act(ic, text, () => { closeSheet(); fn(); });
+// Deleting asks first, in the menu that is already open. Cancel is under the finger, so a double tap deletes nothing. Undo follows.
+const goes = n => !n ? 'It is empty.' : n === 1 ? 'Its 1 video goes with it. It stays on YouTube.' : `Its ${n} videos go with it. They stay on YouTube.`;
+function askDelete(by, title, question, what, fn) {
+  const stop = h('button', { class: 'btn quiet', onclick: closeSheet }, 'Cancel');
+  menu(by, title, h('p', { class: 'ask' }, question), h('p', { class: 'sub' }, what),
+    h('div', { class: 'pair' }, stop, h('button', { class: 'btn', onclick: () => { closeSheet(); fn(); } }, 'Delete')));
+  stop.focus();
+}
 
 // Names are edited where they stand.
 function editTitle(value, done) {
@@ -466,7 +464,7 @@ function newLine(done, first) {
 function collectionMenu(C, by) {
   menu(by, C.name, pick('edit', 'Rename', () => editTitle(C.name, t => { C.name = t; })),
     C.items.length > 1 && pick('sort', 'Change order', () => drawCollection(C, true)),
-    pick('bin', 'Delete', () => { undoable(`${C.name} deleted`, () => { db.collections = db.collections.filter(c => c !== C); delete db.habit[C.id]; }); go('collections'); }));
+    act('bin', 'Delete collection', () => askDelete(by, C.name, `Delete ${C.name}?`, goes(C.items.flatMap(idsOf).length), () => { undoable('Collection deleted', () => { db.collections = db.collections.filter(c => c !== C); delete db.habit[C.id]; }); go('collections'); })));
 }
 const mark = (ids, done) => { ids.forEach(i => { const v = vid(i); v.done = done; v.t = 0; }); save(); };
 function itemMenu(C, it, by, one) { // one: the video on the card, where a playlist shows only its next one
@@ -478,7 +476,8 @@ function itemMenu(C, it, by, one) { // one: the video on the card, where a playl
     list && !one && pick('edit', 'Rename', onPage(() => editTitle(it.title, t => { it.title = t; }))),
     list && !one && pick('fresh', 'Check for new videos', onPage(() => refresh(it))),
     act('move', one && list ? 'Move playlist to' : 'Move to', () => moveMenu(C, it, by)),
-    pick('bin', one && list ? 'Remove playlist' : 'Remove', () => { undoable('Removed', () => C.items.splice(C.items.indexOf(it), 1)); there ? go('c/' + C.id) : route(); }));
+    act('bin', list ? 'Delete playlist' : 'Delete video', () => askDelete(by, list ? it.title : titleOf(it.yt), `Delete this ${list ? 'playlist' : 'video'} from ${C.name}?`, list ? goes(it.ids.length) : 'It stays on YouTube.',
+      () => { undoable(list ? 'Playlist deleted' : 'Video deleted', () => C.items.splice(C.items.indexOf(it), 1)); there ? go('c/' + C.id) : route(); })));
 }
 function moveMenu(C, it, by) {
   const put = to => { closeSheet();
@@ -509,26 +508,49 @@ function drawAdd() {
   const canPaste = !!(navigator.clipboard && navigator.clipboard.readText);
   const sideText = () => { side.textContent = input.value ? 'Clear' : 'Paste'; side.hidden = !input.value && !canPaste; };
   side.onclick = async () => { if (input.value) { input.value = ''; input.focus(); check(); } else try { input.value = await navigator.clipboard.readText(); check(); } catch { input.focus(); } };
+  // Where it goes: the same buttons as on Home, the chosen one filled. First where I came from, then where I added last.
+  const last = C => Math.max(C.made || 0, ...C.items.map(i => i.added || 0));
+  const order = [...db.collections].sort((a, b) => (b.id === into2) - (a.id === into2) || last(b) - last(a)); let chosen = order[0] || null;
+  const where = h('div'), act = h('div');
+  function drawAct() {
+    const in_ = ready && chosen && chosen.items.some(i => i.type === ready.type && i.yt === ready.yt);
+    act.replaceChildren(ready && chosen ? h('button', { class: 'btn save', disabled: in_, onclick: () => store(chosen) }, in_ ? `Already in ${chosen.name}` : `Add to ${chosen.name}`) : '');
+  }
+  function drawWhere(naming) {
+    if (naming || (ready && !order.length)) {
+      const line = nameLine(make, order.length ? 'Name your collection' : 'Name your first collection'), box = line.querySelector('input');
+      where.replaceChildren(line); if (naming) box.focus({ preventScroll: true });
+      box.addEventListener('blur', () => { if (!box.value.trim() && line.isConnected && (order.length || !ready)) drawWhere(); });
+    } else where.replaceChildren(h('div', { class: 'filter' }, h('button', { class: 'chip', onclick: () => drawWhere(true) }, icon('plus'), 'New collection'),
+      order.map(C => h('button', { class: 'chip', 'aria-pressed': String(C === chosen), onclick: e => { chosen = C; for (const b of where.querySelectorAll('[aria-pressed]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); drawAct(); } }, C.name))));
+    drawAct();
+  }
+  function make(name) {
+    let C = db.collections.find(c => c.name.toLowerCase() === name.toLowerCase());
+    if (!C) { C = { id: uid(), name, items: [] }; db.collections.unshift(C); save(); order.unshift(C); }
+    chosen = C; if (ready) return store(C); drawWhere(); input.focus();
+  }
   const say = t => found.replaceChildren(h('p', { class: 'note' }, t));
-  const store = C => {
+  const out = (text, url) => h('a', { class: 'out', href: url, target: '_blank', rel: 'noopener' }, text);
+  const how = () => found.replaceChildren(h('p', { class: 'note' }, 'In YouTube, tap Share, then Copy link.'), out('Open YouTube', 'https://www.youtube.com/'));
+  const store = to => {
+    let C = db.collections.find(c => c.id === to.id); if (!C) { C = to; db.collections.unshift(C); } // another tab may have saved meanwhile
     if (!C.items.some(i => i.type === ready.type && i.yt === ready.yt)) {
-      C.items.push(Object.assign({ id: uid(), added: Date.now() }, ready)); if (!db.collections.includes(C)) db.collections.unshift(C);
-      if (save()) toast('Saved to ' + C.name);
+      C.items.push(Object.assign({ id: uid(), added: Date.now() }, ready));
+      if (save()) toast('Added to ' + C.name);
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     } else toast('Already in ' + C.name);
     location.replace('#/' + from);
   };
   function offer(name, meta, picture) {
     if (matchMedia('(pointer:coarse)').matches) input.blur(); // the keyboard would cover the collections
-    const near = [...db.collections].sort((a, b) => (b.id === into2) - (a.id === into2));
-    found.replaceChildren(picture, h('div', { class: 'cap' }, h('div', { class: 'name' }, name), h('div', { class: 'meta' }, meta)), both(),
-      h('div', { class: 'lines' }, near.map(C => h('button', { class: 'line', onclick: () => store(C) }, h('span', { class: 'grow' }, C.name), icon('plus'))), newLine(t => store({ id: uid(), name: t, items: [] }), !near.length)));
+    found.replaceChildren(picture, h('div', { class: 'cap' }, h('div', { class: 'name' }, name), h('div', { class: 'meta' }, meta)), both()); drawWhere();
   }
   const both = () => link.video && link.list ? h('div', { class: 'seg' }, [[false, 'This video'], [true, 'Whole playlist']].map(([w, t]) => h('button', { 'aria-pressed': String(whole === w), onclick: () => { if (whole !== w) { whole = w; check(); } } }, t))) : '';
   async function check() {
-    const mine = ++turn; ready = null; sideText(); found.replaceChildren(); if (!input.value.trim()) return;
+    const mine = ++turn; ready = null; sideText(); found.replaceChildren(); if (!where.querySelector('input')) drawWhere(); else drawAct(); if (!input.value.trim()) return how();
     link = readLink(input.value);
-    if (!link) return say('That does not look like a YouTube link.');
+    if (!link) { const words = input.value.trim(); say('That does not look like a YouTube link.'); if (!/^https?:|\.\w+\//i.test(words)) found.append(out(`Search YouTube for "${words}"`, 'https://www.youtube.com/results?search_query=' + encodeURIComponent(words))); return; }
     if (link.locked) return say('Watch Later, Liked videos and Mixes are private to your YouTube account. Use a public or unlisted link.');
     if (link.list && (whole || !link.video)) {
       const box = h('div', { class: 'screen' }); found.replaceChildren(box, h('p', { class: 'note' }, 'Reading the playlist'), both());
@@ -546,8 +568,8 @@ function drawAdd() {
     }
   }
   let wait; input.addEventListener('input', () => { clearTimeout(wait); whole = false; sideText(); wait = setTimeout(check, 200); });
-  view.replaceChildren(bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, 'Add')].flat()), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), found));
-  into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); scrollTo(0, 0); input.focus({ preventScroll: true }); }
+  view.replaceChildren(bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, 'Add')].flat()), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), where, found, act)); drawWhere();
+  into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); how(); scrollTo(0, 0); input.focus({ preventScroll: true }); }
 }
 // Paste a link anywhere and it is ready to save.
 addEventListener('paste', e => {
@@ -556,6 +578,13 @@ addEventListener('paste', e => {
 });
 
 /* ---------- settings ---------- */
+// A fresh start: collections, progress, counts and settings, and the daily copy too. The numbers in 'gone' stay, so another open tab cannot bring it back.
+function deleteAll() {
+  if (now) closePlayer(); const old = JSON.stringify(db), look = document.documentElement.dataset.theme;
+  const paint = t => { try { t ? localStorage.setItem('apnatube.theme', t) : localStorage.removeItem('apnatube.theme'); } catch {} t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; paintBar(); };
+  replaceLibrary(blank()); only = null; paint(); try { for (const k of ['.copy', '.day', '.damaged']) localStorage.removeItem(KEY + k); } catch {}
+  toast('Everything deleted', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); paint(look); route(); }); go('');
+}
 function drawSettings() {
   const cur = document.documentElement.dataset.theme || 'system', row = (name, value, fn, more) => h('button', Object.assign({ class: 'line', onclick: fn }, more), h('span', { class: 'grow' }, name), value);
   const theme = () => {
@@ -578,7 +607,8 @@ function drawSettings() {
         if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) try { return await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return; }
         const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })), download: 'apnatube-backup.json' });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }),
-      row('Restore a backup', icon('load'), () => file.click()), file),
+      row('Restore a backup', icon('load'), () => file.click()),
+      row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Settings', 'Delete everything?', 'Your collections, history and settings on this device. If you may want them later, save a backup first.', deleteAll)), file),
     h('p', { class: 'note' }, 'Your library stays on this device. A backup moves it to another one. We count visits, never what you watch.'), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, 'Safari can clear a library after a week without a visit. The Home Screen app keeps it.')));
 }
 const TAG = /^[\w-]+$/, isObj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -723,7 +753,7 @@ async function start() {
       onReady: () => { clearTimeout(slow); ytOK = true; if (!now) return yt.stopVideo(); if (now.v !== id) return start(); yt.playVideo(); },
       onStateChange: e => { clearInterval(ticker); if (!now) return; if (e.data !== 3) playing = e.data === 1; if (e.data === 1) { if (db.rate && db.rate !== 1 && yt.getPlaybackRate && yt.getPlaybackRate() !== db.rate) yt.setPlaybackRate(db.rate); prev = yt.getCurrentTime(); wall = Date.now(); ticker = setInterval(tick, 500); } else if (e.data === 2) keepPlace(); else if (e.data === 0) ended(); },
       onPlaybackRateChange: e => { if (now) { db.rate = e.data; save(); } }, // your speed carries over to the next video
-      onError: () => problem('This video cannot play here', 'It may be removed, private or limited to YouTube.')
+      onError: () => problem('This video cannot play here', 'It may be deleted, private or limited to YouTube.')
     }
   });
 }
@@ -731,7 +761,7 @@ function tick() {
   if (!now || !ytOK) return;
   const t = yt.getCurrentTime() || 0, gap = t - prev, speed = yt.getPlaybackRate ? yt.getPlaybackRate() : 1;
   const real = (Date.now() - wall) / 1000; wall = Date.now();
-  if (gap > 0 && gap <= real * speed + 1.5) { heard += gap; spent += gap; if (spent >= 60 && spent - gap < 60) remember(); const k = DAY(new Date()); db.days[k] = (db.days[k] || 0) + gap / speed; } // a jump forward is not listening
+  if (gap > 0 && gap <= real * speed + 1.5) { heard += gap; spent += gap; if (spent >= 60 && spent - gap < 60) remember(); } // a jump forward is not listening
   prev = t;
   if (Date.now() - lastSave > 5000) keepPlace();
 }

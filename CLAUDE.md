@@ -7,7 +7,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 
 ## Rules that came from his feedback
 - Black and white app, pictures in full colour. Light lettering, never heavy bold.
-- No popup forms. Adding and settings are pages, menus open beside the button, names and counts change in place, deleting has Undo.
+- No popup forms. Adding and settings are pages, menus open beside the button, names and counts change in place. Deleting asks first in the menu that is already open (`askDelete()`), then still has Undo.
 - No scrollbars, and no scroll on a page that fits.
 - A swipe moves through the collection: video, playlist, video. A playlist is one stop.
 - Mobile first. Must work in iPhone Safari, as a Home Screen app, on Android, as an installed app and in a Mac tab.
@@ -16,12 +16,16 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Repeat is one quiet button, one tap a step: off, once, collection, a count, always. It exists for chanting (Hanuman Chalisa 11 times, a mantra 108 times). Only full plays count, it reads "4 of 11", never 0, and it ends quietly.
 - Every page has one top line (`bar()`), a path that always reads one way: ApnaTube > Collections, logo > Movies. The logo is always in the same corner. The steps before this page open when tapped, so there is no back arrow. On phones the logo stands for the name inside, so the collection's name gets the room.
 - Same relationship, same look and behaviour. Chosen is always filled with ink. A name with an arrow always opens. A card always has the three dots with the same menu.
+- One word for one thing: always "delete", never "remove". "Add to Movies", then "Added to Movies".
+- Nothing on screen that he has to ask about. A weekly watching time was taken out for that, and nothing counts minutes.
+- The + is the one place to add: a link or a new collection. The owner always decides where a link goes, with the same buttons as the filter on Home. Chosen first: the collection they came from, then the one they added to last.
+- Settings has "Delete everything", for a fresh start on this device.
 - Nothing is cut, covered or past the edge. `tests/app.py` measures every page on six screens with the longest names.
 
 ## How it is built
 Plain HTML, CSS and JavaScript. No build step. `app.js` has every screen, `visits.js` the visitor count, `sw.js` offline use, `vercel.json` the security headers.
 - Saved in `localStorage` under `apnatube.v1`. Never rename it: people would lose their library.
-- **Two parts that never mix** (`blank()`): collections and videos could be shared one day. `seen`, `at`, `days`, `habit` and `last` are private and must never be shared.
+- **Two parts that never mix** (`blank()`): collections and videos could be shared one day. `seen`, `at`, `habit` and `last` are private and must never be shared.
 - `stamp()` runs in every save: it dates each collection (`made`, `changed`) and notes deletions in `gone`, ready for syncing two devices.
 - The feed is `feed()`. One playlist gives only its next video.
 - YouTube's rules: nothing may lie on top of its player, and the player is never smaller than 200 by 200.
