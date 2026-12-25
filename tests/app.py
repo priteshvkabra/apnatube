@@ -210,5 +210,29 @@ with sync_playwright() as p:
     pg.route('**/*',silent); pg.clock.install(); pg.goto(URL); pg.wait_for_timeout(50); pg.clock.run_for(400); ok('iPhone in Safari hears about the Home Screen first',pg.is_visible('text=add it to your Home Screen first'))
     pg.evaluate("(()=>{db.collections.push({id:'c',name:'C',items:[{id:'i',type:'video',yt:'vidFR000001',added:1}]});save();go('play/c/i/vidFR000001')})()"); pg.clock.run_for(16000); pg.wait_for_timeout(100); ok('YouTube silent: a message, not a black box',pg.is_visible('text=Could not reach YouTube') and pg.is_visible('text=Try again'))
     c2=b.new_context(service_workers='block'); q=c2.new_page(); q.route('**/*',lambda r: r.abort() if '/app.js' in r.request.url else r.continue_()); q.goto(URL); q.wait_for_timeout(3600); ok('app file missing: a message, not an empty page',q.is_visible('text=ApnaTube did not load')); b.close()
+# An iPhone opens its keyboard only for a box that is selected during the tap itself, so every way in is checked for exactly that.
+with sync_playwright() as p:
+    for eng in ('webkit','chromium'):
+        b=p.webkit.launch() if eng=='webkit' else p.chromium.launch(executable_path=CHROME,args=['--no-sandbox'])
+        c=b.new_context(**{k:v for k,v in p.devices['iPhone 13' if eng=='webkit' else 'Pixel 7'].items() if k!='default_browser_type'},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
+        pg.add_init_script("(()=>{const f=HTMLElement.prototype.focus;window.__f=[];HTMLElement.prototype.focus=function(o){__f.push([this.getAttribute('aria-label'),window.event?window.event.type:'none']);return f.call(this,o)};addEventListener('DOMContentLoaded',()=>{const r=window.draw;window.__d=0;window.draw=()=>{__d++;return r()}})})()")
+        V=lambda i,y:"{id:'%s',type:'video',yt:'%s',added:1}"%(i,y)
+        data="(()=>{db=blank();db.collections=[{id:'a',name:'A',items:[%s,{id:'l',type:'playlist',yt:'PLABCDEFGHIJKLMNOP',title:'List',by:'',added:1,ids:['plA00000000','plA00000001']}]},{id:'e',name:'Empty',items:[]}];save()})()"%V('v','vidFR000001')
+        print('--- keyboard',eng)
+        def tapped(name,sel,box='YouTube link'):
+            pg.evaluate('__f.length=0;__d=0'); pg.tap(sel); pg.wait_for_timeout(250); f=pg.evaluate('__f'); at=pg.evaluate("[document.activeElement.getAttribute('aria-label'),document.activeElement.isConnected,scrollY,__d]")
+            ok('cursor ready from the tap: '+name,[box,'click'] in f and at[:3]==[box,True,0],(f,at)); ok('drawn once: '+name,at[3]==1,at)
+        pg.goto(URL); pg.wait_for_timeout(300); tapped('first screen','text=Add a link'); pg.evaluate(data)
+        for name,hash,sel in (('plus on Home','','.tab.plus'),('end of Home','','text=Add something new'),('plus on Collections','collections','.tab.plus'),('empty shelf','collections','text=Add the first video'),('plus inside a collection','c/a','.tab.plus'),('empty collection','c/e','text=Add a link')):
+            pg.goto(URL+'#/settings'); pg.goto(URL+'#/'+hash); pg.wait_for_timeout(150); tapped(name,sel)
+        pg.goto(URL+'#/settings'); pg.goto(URL+'#/collections'); pg.wait_for_timeout(150); pg.tap('.tab.plus'); pg.wait_for_timeout(100)
+        pg.keyboard.type('youtu.be/vid'); pg.evaluate('document.activeElement.blur()'); pg.tap('.tab.plus'); pg.wait_for_timeout(100)
+        ok('plus again: my text stays, cursor returns',pg.evaluate("[document.activeElement.value]")==['youtu.be/vid'],pg.evaluate("document.activeElement.outerHTML.slice(0,80)"))
+        pg.fill('.bare[type=url]','hello'); pg.wait_for_timeout(500); ok('wrong link: keyboard stays to fix it',pg.evaluate("document.activeElement.type")=='url')
+        pg.fill('.bare[type=url]','https://youtu.be/vidFR000001'); pg.wait_for_timeout(700); ok('found: keyboard goes, so the collections show',pg.is_visible('.lines') and pg.evaluate("document.activeElement===document.body"))
+        pg.go_back(); pg.wait_for_timeout(200); ok('back goes to where I was, in one step',pg.evaluate('location.hash')=='#/collections' and pg.is_visible('h1:has-text("Collections")'))
+        pg.go_forward(); pg.wait_for_timeout(200); ok('forward works',pg.is_visible('.bare[type=url]'))
+        pg.goto(URL+'#/collections'); pg.wait_for_timeout(150); pg.tap('.tab >> nth=0'); pg.wait_for_timeout(150); ok('other pages open as before',pg.evaluate('location.hash')=='#/' and pg.is_visible('.feed')); ok('no errors',not errs,errs); b.close()
+    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(viewport={'width':1280,'height':800},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.click('text=Add a link'); pg.keyboard.type('https://youtu.be/vidFR000001'); pg.wait_for_timeout(700); ok('on a computer the cursor stays in the box',pg.evaluate("document.activeElement.type")=='url'); b.close()
 print('failures',n)
 raise SystemExit(1 if n else 0)

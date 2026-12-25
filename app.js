@@ -202,7 +202,9 @@ async function readPlaylist(list, box) {
 /* ---------- screens ---------- */
 const view = $('view'), places = {}; let from = '', here = null, turn = 0; // from: the place to go back to
 addEventListener('scroll', () => { if (!view.hidden && !/^#\/(play|add|settings)/.test(location.hash)) places[from] = scrollY; }, { passive: true });
+let drawn = null; // the address on screen now
 function route() {
+  drawn = location.hash;
   try { draw(); } catch (e) {
     console.error(e); try { closePlayer(); } catch {}
     view.replaceChildren(h('div', { class: 'blank' }, h('b', null, 'This page stopped working'), h('p', null, 'Your library is safe.'), h('button', { class: 'btn', onclick: () => { location.replace('./'); } }, 'Open Home')));
@@ -220,8 +222,9 @@ function draw() {
   if (it && it.type === 'playlist') drawPlaylist(C, it); else if (C) drawCollection(C); else if (a === 'collections') drawShelves(); else drawHome();
   tabs(a); scrollTo(0, places[from] || 0);
 }
-addEventListener('hashchange', () => { route(); renew(); });
-const go = p => { location.hash = '#/' + p; };
+addEventListener('hashchange', () => { if (location.hash !== drawn) route(); renew(); });
+// Draws the page within the tap, not a moment later: an iPhone opens its keyboard only for a box selected during the tap itself.
+const go = p => { const to = '#/' + p; if (location.hash !== to) { location.hash = to; route(); } };
 const bar = (backTo, ...right) => h('header', { class: 'bar' },
   backTo != null && h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(backTo) }, icon('back')), h('span', { class: 'grow' }), ...right);
 const part = id => { const v = vid(id); return v.done ? 100 : v.d ? Math.min(100, v.t / v.d * 100) : 0; };
@@ -485,7 +488,7 @@ async function refresh(it) {
 
 /* ---------- adding ---------- */
 let into = null, waiting = '';
-function addTo(cid, text) { into = cid || null; waiting = text || ''; location.hash === '#/add' ? route() : go('add'); }
+function addTo(cid, text) { into = cid || null; waiting = text || ''; if (location.hash !== '#/add') return go('add'); const box = view.querySelector('input[type=url]'); if (waiting || !box) route(); else box.focus(); }
 function drawAdd() {
   let whole = false, link = null, ready = null;
   const input = h('input', { type: 'url', class: 'bare', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', placeholder: 'Paste a YouTube link', 'aria-label': 'YouTube link' });
@@ -503,6 +506,7 @@ function drawAdd() {
     location.replace('#/' + from);
   };
   function offer(name, meta, picture) {
+    if (matchMedia('(pointer:coarse)').matches) input.blur(); // the keyboard would cover the collections
     const near = [...db.collections].sort((a, b) => (b.id === into2) - (a.id === into2));
     found.replaceChildren(picture, h('div', { class: 'cap' }, h('div', { class: 'name' }, name), h('div', { class: 'meta' }, meta)), both(),
       h('div', { class: 'lines' }, near.map(C => h('button', { class: 'line', onclick: () => store(C) }, h('span', { class: 'grow' }, C.name), icon('plus'))), newLine(t => store({ id: uid(), name: t, items: [] }), !near.length)));
@@ -530,7 +534,7 @@ function drawAdd() {
   }
   let wait; input.addEventListener('input', () => { clearTimeout(wait); whole = false; sideText(); wait = setTimeout(check, 200); });
   view.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'bar line-in' }, h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(from) }, icon('back')), input, side), found));
-  into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); input.focus(); }
+  into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); scrollTo(0, 0); input.focus({ preventScroll: true }); }
 }
 // Paste a link anywhere and it is ready to save.
 addEventListener('paste', e => {
