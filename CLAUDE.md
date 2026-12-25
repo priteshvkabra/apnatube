@@ -17,7 +17,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Every page has one top line (`bar()`), a path that always reads one way: ApnaTube > Collections, logo > Movies. The logo is always in the same corner. The steps before this page open when tapped, so there is no back arrow. On phones the logo stands for the name inside, so the collection's name gets the room.
 - Same relationship, same look and behaviour. Chosen is always filled with ink. A name with an arrow always opens. A card always has the three dots with the same menu.
 - One word for one thing: always "delete", never "remove". "Add to Movies", then "Added to Movies".
-- A phone on its side: the video fills the screen, logo and lock beside it (`lock()`). The lock never covers the player, it switches touch off. A website cannot change a phone's brightness, so there is no slider, and iPhone allows no lock inside its own full screen player.
+- A phone on its side: the video fills the screen with the logo beside it. No lock and no brightness slider, though he wants both: YouTube forbids blocking any part of its player or changing its picture, and no website can change a phone's brightness. A lock was live for a short time and taken out for that.
 - Nothing on screen that he has to ask about. A weekly watching time was taken out for that, and nothing counts minutes.
 - The + is the one place to add: a link or a new collection. The owner always decides where a link goes, with the same buttons as the filter on Home. Chosen first: the collection they came from, then the one they added to last.
 - Settings has "Delete everything", for a fresh start on this device.
@@ -29,7 +29,7 @@ Plain HTML, CSS and JavaScript. No build step. `app.js` has every screen, `visit
 - **Two parts that never mix** (`blank()`): collections and videos could be shared one day. `seen`, `at`, `habit` and `last` are private and must never be shared.
 - `stamp()` runs in every save: it dates each collection (`made`, `changed`) and notes deletions in `gone`, ready for syncing two devices.
 - The feed is `feed()`. One playlist gives only its next video.
-- YouTube's rules: nothing may lie on top of its player, and the player is never smaller than 200 by 200.
+- YouTube's rules: nothing may lie on top of its player, no part of it may be blocked or changed (developer policies, III.I), and it is never smaller than 200 by 200.
 - Without a key YouTube gives at most 200 videos of a playlist, and no private lists.
 - The visitor count sends a page kind, never a video, a collection or a link.
 - Logo: a stack of videos with a play sign in the front card (his choice over a Hindi letter). Banner: "The best of YouTube, curated by you", "ApnaTube", "You'll love what's next". Black, with one line of colour for the videos.

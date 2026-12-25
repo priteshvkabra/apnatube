@@ -106,7 +106,6 @@ const PATHS = {
   home: 'M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z', shelves: 'M7 4h10M5 8h14M3.500 12h17v8h-17z',
   light: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M5.600 18.400l1.100-1.100M17.300 6.700l1.100-1.100', dark: 'M20 14.500A8.500 8.500 0 119.500 4 6.500 6.500 0 0020 14.500z',
   system: 'M12 3.500a8.500 8.500 0 100 17 8.500 8.500 0 000-17zM12 3.500v17M13.500 4.500v15M15 5v14M16.500 6v12M18 7.500v9M19.300 9.500v5',
-  lock: 'M6.500 11h11v9h-11zM8.500 11V8a3.500 3.500 0 017 0v3', open: 'M6.500 11h11v9h-11zM8.500 11V8a3.500 3.500 0 016.700-1.400',
   gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4', play: 'M8 5.500v13l11-6.500z', undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 015 5v1'
 };
 function icon(name) {
@@ -627,7 +626,7 @@ $('p-prev').append(icon('back')); $('p-next').append(icon('next'));
 $('p-top').prepend(brand(true)); $('p-where').onclick = () => go('c/' + now.C.id);
 const leave = () => go(from); // back to wherever I came from
 $('p-share').append(icon('share')); $('p-wide').append(icon('wide')); $('m-close').append(icon('close'));
-$('p-lock').append(icon('open')); $('p-lock').onclick = () => lock(!locked); $('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = closePlayer; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);
+$('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = closePlayer; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);
 $('p-prev').onclick = () => slide(-1); $('p-next').onclick = () => slide(1);
 
 function openPlayer(cid, iid, v, small) {
@@ -647,7 +646,6 @@ function openPlayer(cid, iid, v, small) {
   if (!mini) scrollTo(0, 0);
 }
 function closePlayer() {
-  lock(false);
   if (now) { keepPlace(); now = null; clearInterval(ticker); if (ytOK) yt.stopVideo(); }
   mini = playing = false; pv.classList.remove('mini'); document.body.classList.remove('has-mini'); $('tabs').hidden = false;
   pv.hidden = true; view.hidden = false;
@@ -655,24 +653,13 @@ function closePlayer() {
 // Leaving while something plays keeps it going in a small player. Leaving while paused just closes it.
 function shrink() {
   if (!now || !(playing || mini)) return closePlayer();
-  lock(false); mini = true; pv.classList.add('mini'); document.body.classList.add('has-mini'); view.hidden = false; requestAnimationFrame(room);
+  mini = true; pv.classList.add('mini'); document.body.classList.add('has-mini'); view.hidden = false; requestAnimationFrame(room);
 }
 async function share() {
   const url = 'https://youtu.be/' + now.v;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: titleOf(now.v), url }); } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
 }
-/* A phone on its side: the video fills the screen, with the logo and a lock beside it. YouTube allows nothing in front of its player,
-   so the lock covers nothing: it switches touch off for the player and the page. It opens by itself whenever a button is needed. */
-const sideways = matchMedia('(orientation:landscape) and (max-height:500px) and (pointer:coarse)');
-let locked = false;
-function lock(on) {
-  on = !!on && !!now && !mini && sideways.matches && $('endcard').hidden; if (on === locked) return; locked = on;
-  document.documentElement.classList.toggle('locked', on); $('p-lock').replaceChildren(icon(on ? 'lock' : 'open')); $('p-lock').setAttribute('aria-label', on ? 'Unlock the screen' : 'Lock the screen');
-  const d = document; try { if (on && d.documentElement.requestFullscreen) d.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); else if (!on && d.fullscreenElement) d.exitFullscreen().catch(() => {}); } catch {}
-}
-sideways.addEventListener('change', () => lock(false));
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) lock(false); });
 function wide() { db.theatre = !db.theatre; save(); pv.classList.toggle('theatre', db.theatre); }
 
 /* Two simple moves. Sideways goes through the collection, where a playlist is one item.
@@ -807,7 +794,7 @@ function ended() {
   endCard(left.seen === left.all ? `You finished ${now.C.name}` : `End of ${now.C.name}`, h('button', { class: 'btn quiet', onclick: again }, 'Play again'), h('button', { class: 'btn', onclick: leave }, 'Done'));
 }
 function again() { const v = vid(now.v); if (v.rep) { v.rep.k = 0; v.rep.heard = 0; } v.t = 0; $('endcard').hidden = true; $('screen').hidden = false; drawRepeat(); start(); }
-function endCard(title, ...buttons) { lock(false); if (mini) { closePlayer(); return route(); } if (ytOK) yt.stopVideo(); playing = false; $('screen').hidden = true; $('endcard').hidden = false; $('endcard').replaceChildren(h('b', null, title), h('div', null, buttons)); }
+function endCard(title, ...buttons) { if (mini) { closePlayer(); return route(); } if (ytOK) yt.stopVideo(); playing = false; $('screen').hidden = true; $('endcard').hidden = false; $('endcard').replaceChildren(h('b', null, title), h('div', null, buttons)); }
 function problem(title, text, retry) {
   if (!now) return;
   endCard(title, retry ? h('button', { class: 'btn', onclick: again }, 'Try again') : h('a', { class: 'btn quiet', style: { textDecoration: 'none' }, href: `https://www.youtube.com/watch?v=${now.v}`, target: '_blank', rel: 'noopener' }, 'Open on YouTube'),

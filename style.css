@@ -188,7 +188,6 @@ svg[data-solid]{fill:currentColor;stroke:none}
 #player.mini .stage>.screen{position:static;aspect-ratio:auto;height:200px;max-height:none;border-radius:0;margin:0;width:100%}
 .needs-room #view{padding-bottom:350px}
 @media(min-width:760px){#player.mini{width:384px;right:24px;bottom:24px}#player.mini .stage>.screen{height:216px}}
-#p-lock{display:none}
 /* A phone on its side: the video first, as large as it goes, nothing in front of it. */
 @media (orientation:landscape) and (max-height:500px) and (pointer:coarse){
   #player:not(.mini){--gap:max(60px,env(safe-area-inset-left),env(safe-area-inset-right));--bg:#000;--ink:#F5F5F5;--soft:#9C9C9C;--line:#262626;--fill:#212121;background:#000;color:var(--ink);padding-top:0;max-width:none;position:relative}
@@ -198,13 +197,8 @@ svg[data-solid]{fill:currentColor;stroke:none}
   #player:not(.mini) .bar{position:absolute;left:0;top:4px;margin:0;width:var(--gap);min-height:0;justify-content:center}
   #player:not(.mini) .bar .where,#player:not(.mini) .bar .mark span,#player:not(.mini) .bar .mark svg:last-child{display:none}
   #player:not(.mini) .bar .mark{padding:0;width:44px;justify-content:center}
-  #player:not(.mini) #p-lock{display:grid;position:absolute;right:calc((var(--gap) - 44px)/2);top:4px;color:var(--soft)}
   #player:not(.mini) #p-wide{display:none}
 }
-.locked,.locked body{overflow:hidden;touch-action:none;background:#000}
-.locked #player iframe{pointer-events:none}
-.locked #player .bar,.locked #player .below,.locked #player #p-queue{display:none}
-.locked #player{padding-bottom:0;height:100dvh;min-height:0;overflow:hidden}
 
 /* Menus */
 dialog{border:0;outline:0;color:var(--ink);background:var(--card);width:100%;max-width:none;margin:auto 0 0;border-radius:20px 20px 0 0;max-height:80dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:18px 20px calc(12px + env(safe-area-inset-bottom))}

@@ -293,22 +293,16 @@ with sync_playwright() as p:
     pg.tap('#toast >> text=Undo'); pg.wait_for_timeout(250); ok('undo brings everything back',pg.evaluate("JSON.stringify([db.collections.map(c=>[c.name,c.items]),db.seen,db.manual])")==was and pg.evaluate("document.documentElement.dataset.theme")=='dark')
     pg.evaluate("go('')"); pg.wait_for_timeout(200); dots('[aria-label^="Options for Lesson 1"]','Mark as watched'); ok('on Home a playlist card marks only the video it shows',pg.evaluate("[!!vid('plA00000000').done,!!vid('plA00000001').done]")==[True,False])
     b.close()
-# A phone on its side: the video as large as it goes, and a lock that covers nothing.
+# A phone on its side: the video as large as it goes. YouTube's player is never covered or blocked.
 with sync_playwright() as p:
     for eng in ('webkit','chromium'):
         b=p.webkit.launch() if eng=='webkit' else p.chromium.launch(executable_path=CHROME,args=['--no-sandbox'])
         for w,hh in ((667,375),(852,393),(844,340),(915,412)):
             c=b.new_context(viewport={'width':w,'height':hh},is_mobile=True,has_touch=True,service_workers='block'); pg=c.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(250)
             pg.evaluate("(()=>{const v=(i,y)=>({id:i,type:'video',yt:y,added:Date.now()});db.collections=[{id:'a',name:'Movies',items:[v('v','vidFR000001'),v('w','vidCH000001')]}];save();go('play/a/v/vidFR000001')})()"); pg.wait_for_timeout(500)
-            B=lambda s: pg.evaluate("s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]}",s); v,m,l=B('#screen'),B('#p-top .mark'),B('#p-lock')
-            fits=v[1]>=0 and v[3]<=hh+1 and v[0]>=0 and v[2]<=w; big=(v[3]-v[1]>=hh-1) or (v[2]-v[0]>=w-121); ok(f'sideways {eng} {w}x{hh}: all of the video, as large as it goes, logo and lock beside it',fits and big and m[2]<=v[0] and l[0]>=v[2] and l[2]<=w,(v,m,l))
-            TOUCH=lambda: pg.evaluate("getComputedStyle(document.querySelector('#screen iframe')).pointerEvents"); same=TOUCH(); pg.tap('#p-lock'); pg.wait_for_timeout(350)
-            ok('locked: touch is off, only the lock is left, the video did not move or stop',same=='auto' and TOUCH()=='none' and not pg.is_visible('#p-top') and not pg.is_visible('.tools') and pg.is_visible('#p-lock') and pg.evaluate("getComputedStyle(document.documentElement).overflowY")=='hidden' and pg.evaluate('!!now') and (eng=='chromium' or B('#screen')==v),(TOUCH(),B('#screen'),v))
-            pg.tap('#p-lock'); pg.wait_for_timeout(350); ok('unlocked: everything is back',TOUCH()=='auto' and pg.is_visible('#p-top') and not pg.evaluate('locked'))
-            if w==852:
-                pg.tap('#p-lock'); pg.wait_for_timeout(200); pg.set_viewport_size({'width':393,'height':852}); pg.wait_for_timeout(300); ok('turning the phone upright opens the lock',not pg.evaluate('locked') and not pg.is_visible('#p-lock') and pg.is_visible('.tools')); pg.set_viewport_size({'width':852,'height':393}); pg.wait_for_timeout(200)
-                pg.tap('#p-lock'); pg.wait_for_timeout(200); finish(pg); pg.wait_for_timeout(300); ok('the next video plays on, still locked',pg.evaluate("__main.s.id")=='vidCH000001' and pg.evaluate('locked')); finish(pg); pg.wait_for_timeout(300); ok('at the end the lock opens, so the buttons work',not pg.evaluate('locked') and pg.is_visible('#endcard')); pg.tap('#p-lock'); pg.wait_for_timeout(150); ok('and it cannot be locked on that screen',not pg.evaluate('locked'))
-            ok('no errors',not errs,errs); c.close()
+            B=lambda s: pg.evaluate("s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]}",s); v,m=B('#screen'),B('#p-top .mark')
+            fits=v[1]>=0 and v[3]<=hh+1 and v[0]>=0 and v[2]<=w; big=(v[3]-v[1]>=hh-1) or (v[2]-v[0]>=w-121); ok(f'sideways {eng} {w}x{hh}: all of the video, as large as it goes, logo beside it',fits and big and m[2]<=v[0],(v,m))
+            hit=pg.evaluate("([l,t,r,b])=>[[.5,.5],[.02,.05],[.98,.05],[.02,.95],[.98,.95]].every(([x,y])=>document.elementFromPoint(l+(r-l)*x,t+(b-t)*y).tagName=='IFRAME')",v); ok('every part of the player can be touched',hit and pg.evaluate("[...document.querySelectorAll('*')].every(e=>getComputedStyle(e).pointerEvents!='none'||!e.contains(document.querySelector('#screen iframe')))")); ok('no errors',not errs,errs); c.close()
         b.close()
 # Nothing cut, covered or past the edge: every page, six screens, the longest names.
 AUDIT="""()=>{const bad=[],W=innerWidth,vis=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return e.checkVisibility()&&s.opacity!=='0'&&r.width>0&&r.height>0},tag=e=>e.tagName.toLowerCase()+(typeof e.className=='string'&&e.className?'.'+e.className.trim().split(/\\\\s+/)[0]:'')+(e.id?'#'+e.id:'')+' "'+(e.textContent||e.placeholder||e.getAttribute('aria-label')||'').trim().slice(0,24)+'"';
