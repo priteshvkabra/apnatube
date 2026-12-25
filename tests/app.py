@@ -1,0 +1,214 @@
+"""Every flow of ApnaTube, on Safari's and Chrome's engines, with a stand-in for YouTube.
+   pip install playwright && playwright install webkit chromium && python3 tests/app.py
+   SHOTS=folder saves pictures. CHROME=path uses an installed Chrome."""
+import os
+SHOTS, CHROME = os.environ.get('SHOTS'), os.environ.get('CHROME')
+import threading,functools
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+class Q(SimpleHTTPRequestHandler):
+    def log_message(self,*a): pass
+threading.Thread(target=ThreadingHTTPServer(("127.0.0.1",8792),functools.partial(Q,directory=str(__import__("pathlib").Path(__file__).resolve().parent.parent))).serve_forever,daemon=True).start()
+import json,re,sys,subprocess,time
+from playwright.sync_api import sync_playwright
+from urllib.parse import unquote
+MOCK=r"""window.__p=[];window.YT={Player:function(el,o){el=typeof el==='string'?document.getElementById(el):el;const f=document.createElement('iframe');f.srcdoc='<body style="margin:0;height:100vh;background:linear-gradient(140deg,#2b4a57,#10222b)">';if(el.id)f.id=el.id;el.replaceWith(f);
+const s={id:o.videoId,t:0,d:20,st:-1};const p=this;window.__p.push({s,o,f});const L=o.playerVars.list;
+const fire=x=>{s.st=x;o.events.onStateChange&&o.events.onStateChange({data:x})};p.fire=fire;p.s=s;
+Object.assign(p,{getPlaylist:()=>L&&L!=='PLprivate000000000'?Array.from({length:L.includes('BIG')?200:16},(_, i)=>('pl'+(L.includes('BIG')?'B':'A')+String(i).padStart(8,'0'))):null,
+playVideo(){fire(1)},pauseVideo(){fire(2)},setPlaybackRate(r){p.rate=r;o.events.onPlaybackRateChange({data:r})},getAvailablePlaybackRates:()=>[1,1.25,1.5],isMuted:()=>!!p.m,mute(){p.m=1},unMute(){p.m=0},stopVideo(){s.st=5},loadVideoById(a){s.id=a.videoId;s.t=a.startSeconds||0;window.__loads=(window.__loads||0)+1;setTimeout(()=>window.__bad===s.id?o.events.onError({data:150}):fire(1),20)},
+seekTo(t){s.t=t},getCurrentTime:()=>s.t,getDuration:()=>s.d,getPlaybackRate:()=>p.rate||1,getVideoData:()=>({video_id:s.id})});
+if(!L){s.t=o.playerVars.start||0;window.__main=p}
+setTimeout(()=>o.events.onReady&&o.events.onReady({target:p}),60)}};setTimeout(()=>window.onYouTubeIframeAPIReady(),30);"""
+T={'vidFR000001':('How French Rhythm Really Works','Sample Language Channel'),'vidFR000002':('Ordering at a Café: Slow French Conversation','Sample Language Channel'),'vidCH000001':('Hanuman Chalisa, Slow and Clear','Sample Bhakti Channel'),'vidSQ000001':('SQL Window Functions, Explained Visually','Sample Data Channel')}
+def handler(r):
+    u=r.request.url
+    if 'localhost' in u: return r.continue_()
+    if 'iframe_api' in u: return r.fulfill(content_type='text/javascript',body=MOCK)
+    if 'ytimg' in u:
+        i=sum(map(ord,u.split('/vi/')[1][:11]));c=['#7a9e8e,#2d4a52','#c79a6b,#6b3f35','#8794b8,#333f63','#b7a07a,#4d5a41'][i%4].split(',')
+        return r.fulfill(content_type='image/svg+xml',body=f'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="{c[0]}"/><stop offset="1" stop-color="{c[1]}"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><circle cx="{90+i%140}" cy="95" r="46" fill="#fff" opacity=".16"/></svg>')
+    if 'oembed' in u or 'noembed' in u:
+        q=unquote(u); m=re.search(r'v=([\w-]{11})',q)
+        if 'gone0000000' in q: return r.fulfill(status=404,headers={'access-control-allow-origin':'*'},body='Not Found')
+        t=(T.get(m[1]) or ('Lesson %d: Building Everyday Sentences'%(int(re.sub(r'\D','',m[1]) or 0)+1),'Sample Language Channel')) if m else ('Beginner French Course' if 'BIG' not in q else 'Everything Channel','Sample Language Channel')
+        if m and m[1]=='xssxssxssxs': t=('<img src=x onerror=window.__xss=1>','x" onerror="window.__xss=1')
+        return r.fulfill(headers={'access-control-allow-origin':'*'},content_type='application/json',body=json.dumps({'title':t[0],'author_name':t[1]}))
+    return r.abort()
+n=0
+def ok(name,c,extra=''):
+    global n
+    print(('PASS ' if c else 'FAIL ')+name,extra if not c else ''); n+=not c
+URL='http://localhost:8792/'
+def paste(pg,url,wait=500):
+    if pg.locator('.tab.plus').is_visible(): pg.click('.tab.plus')
+    pg.fill('.bare[type=url]',url); pg.wait_for_timeout(wait)
+def add(pg,url,new=None,whole=False,wait=500):
+    here=pg.evaluate("here&&here.name"); paste(pg,url,wait)
+    if whole: pg.click('text=Whole playlist'); pg.wait_for_timeout(800)
+    if new:
+        if not pg.locator('.lines input').count(): pg.click('text=New collection')
+        pg.fill('.lines input',new); pg.keyboard.press('Enter'); pg.wait_for_timeout(250); pg.goto(URL+'#/c/'+pg.evaluate("n=>db.collections.find(c=>c.name==n).id",new))
+    else: pg.click('.lines button.line >> nth=0')
+    pg.wait_for_timeout(300)
+def location_ok(pg): return pg.evaluate('location.hash')=='#/add'
+def finish(pg,full=True):
+    pg.evaluate("f=>{const p=__main;if(f){for(let t=p.s.t;t<=20;t+=1){p.s.t=t;wall=Date.now()-1000;tick()}}p.s.t=20;p.fire(0)}",full); pg.wait_for_timeout(120)
+with sync_playwright() as p:
+    for eng in ('webkit','chromium'):
+        b=p.webkit.launch() if eng=='webkit' else p.chromium.launch(executable_path=CHROME,args=['--no-sandbox'])
+        dev=dict(p.devices['iPhone 13' if eng=='webkit' else 'Pixel 7']); dev.pop('default_browser_type',None)
+        c=b.new_context(**dev,service_workers='block',accept_downloads=True); pg=c.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:errs.append(m.text) if 'Content Security' in m.text else None); pg.route('**/*',handler)
+        S=lambda f: SHOTS and pg.screenshot(path=f'{SHOTS}/{eng}_{f}.png')
+        print('---',eng); pg.goto(URL); pg.wait_for_timeout(400); S('0_empty')
+        add(pg,'https://youtu.be/vidFR000001?si=abc','French')
+        ok('video added',pg.inner_text('h1')=='French' and 'How French Rhythm' in pg.inner_text('.grid'))
+        paste(pg,'https://www.youtube.com/watch?v=plA00000000&list=PLABCDEFGHIJKLMNOP',500)
+        ok('asks video or playlist',pg.is_visible('text=Whole playlist')); pg.click('text=Whole playlist'); pg.wait_for_timeout(60); w=pg.locator('.found .screen').bounding_box(); ok('reader player at least 200x200',w['width']>=200 and w['height']>=200,w); pg.wait_for_timeout(900); S('1_add')
+        pg.click('.lines button.line >> nth=0'); pg.wait_for_timeout(300)
+        add(pg,'m.youtube.com/watch?v=vidFR000002'); S('2_collection')
+        ok('order kept, playlist is one item',pg.locator('.card').count()==3)
+        add(pg,'https://youtu.be/vidFR000002'); ok('no duplicates',pg.locator('.card').count()==3)
+        for bad in ('hello','https://www.youtube.com/playlist?list=WL','https://youtu.be/gone0000000','https://www.youtube.com/playlist?list=PLprivate000000000'):
+            paste(pg,bad,11500 if 'private' in bad else 600)
+            ok('refuses '+bad[-22:],pg.is_visible('.note') and not pg.locator('.lines').count()); pg.click('.page .bar .icon'); pg.wait_for_timeout(200)
+        # watching
+        pg.click('.card .open >> nth=0'); pg.wait_for_timeout(500); ok('plays',pg.evaluate("__main.s.id")=='vidFR000001'); S('3_player')
+        bx=pg.locator('#panel').bounding_box(); y=bx['y']+30; pg.mouse.move(300,y);pg.mouse.down();pg.mouse.move(120,y,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
+        ok('swipe: video to playlist',pg.evaluate("__main.s.id")=='plA00000000'); S('3b_playlist_item')
+        def swipe(a,z):
+            bx=pg.locator('#panel').bounding_box(); y=bx['y']+30; pg.mouse.move(a,y);pg.mouse.down();pg.mouse.move(z,y,steps=6);pg.mouse.up();pg.wait_for_timeout(350)
+        pg.click('#p-queue .row .open >> nth=0'); pg.wait_for_timeout(150); ok('inside the playlist: next video',pg.evaluate("__main.s.id")=='plA00000001')
+        swipe(300,120); ok('swipe: playlist to the next item, not its next video',pg.evaluate("__main.s.id")=='vidFR000002')
+        swipe(300,120); ok('last item stays put',pg.evaluate("__main.s.id")=='vidFR000002')
+        swipe(120,300); ok('swipe back: playlist opens where I left it',pg.evaluate("__main.s.id")=='plA00000001')
+        pg.evaluate("playWithin('plA00000000')"); pg.wait_for_timeout(150)
+        ok('one player reused',pg.evaluate("__p.filter(x=>!x.o.playerVars.list).length")==1)
+        pg.evaluate("__main.s.t=13;prev=13;__main.fire(2)")  # t of 20 => below end-15 rule, use long
+        pg.evaluate("__main.s.d=600;__main.s.t=247;prev=247;__main.fire(2)"); pg.click('.queue-head'); pg.wait_for_timeout(250)
+        ok('tapping 1 of 16 opens the playlist',pg.inner_text('h1')=='Beginner French Course'); S('4_playlist')
+        ok('time left shown','5:53 left' in pg.inner_text('.list'))
+        pg.reload(); pg.wait_for_timeout(400); pg.click('.head .btn'); pg.wait_for_timeout(500)
+        ok('resumes exact second after closing',pg.evaluate("__main.o||__p.at(-1).o.playerVars.start")==247)
+        pg.evaluate("__main.s.d=20;__main.s.t=0;prev=0;heard=0"); finish(pg); ok('playlist flows on by itself',pg.evaluate("__main.s.id")=='plA00000001')
+        swipe(120,300); finish(pg); ok('plays my next pick by itself',pg.evaluate("__main.s.id")=='plA00000001'); swipe(120,300); pg.evaluate('db.manual=true'); finish(pg); ok('a single video stops and offers the next',pg.is_visible('text=Up next') and pg.evaluate("__main.s.id")=='vidFR000001'); S('9b_next'); pg.click('text=Play next'); pg.wait_for_timeout(300); ok('play next',pg.evaluate("__main.s.id")=='plA00000001')
+        pg.evaluate("(()=>{const d=new Date();for(let i=0;i<7;i++){const k=DAY(d);if(i%3!=2)db.days[k]=1500+i*400;d.setDate(d.getDate()-1)}save()})()")
+        pg.goto(URL); pg.wait_for_timeout(400); 
+        # chanting
+        add(pg,'https://youtu.be/vidCH000001','Morning prayers'); add(pg,'https://youtu.be/vidFR000001'); pg.click('.card .open >> nth=0'); pg.wait_for_timeout(400)
+        pg.click('.pill'); finish(pg); ok('no end repeat replays',pg.evaluate("__main.s.id=='vidCH000001'&&__main.s.st==1"))
+        pg.click('.count'); pg.wait_for_timeout(300); S('5_count'); pg.click('.picks >> text="11"'); pg.wait_for_timeout(200); k0=int(pg.inner_text('.count strong'))
+        finish(pg); ok('full play counts',int(pg.inner_text('.count strong'))==k0+1)
+        finish(pg,False); ok('skipping does not count',int(pg.inner_text('.count strong'))==k0+1)
+        pg.click('.pill');pg.click('.pill'); ok('tapping off and on keeps the count',int(pg.inner_text('.count strong'))==k0+1)
+        finish(pg);finish(pg); S('6_repeat')
+        pg.goto(URL);pg.wait_for_timeout(400); S('7_home'); ok('count kept after closing',f'{k0+3} of 11 done' in pg.inner_text('.hero .open'))
+        pg.click('.hero .open'); pg.wait_for_timeout(500)
+        for _ in range(11-k0-3): finish(pg)
+        S('8_done'); ok('stops quietly at 11',pg.is_visible('text=11 of 11 complete') and pg.evaluate("__main.s.st")==5 and 'vidCH000001' in pg.url)
+        pg.click('text=Start again'); pg.wait_for_timeout(200); ok('start again from 0',pg.inner_text('.count strong')=='0')
+        pg.click('.count'); pg.wait_for_timeout(200); pg.fill('.picks input','22'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200); ok('any number works','of 22' in pg.inner_text('.count').replace('\n',' '))
+        pg.evaluate("window.__bad='vidFR000001'"); pg.click('#p-next'); pg.wait_for_timeout(300); ok('blocked video explained',pg.is_visible('text=This video cannot play here')); S('9_blocked')
+        # small player
+        pg.click('#p-back'); pg.wait_for_timeout(200); ok('nothing playing: leaving closes the player',pg.is_hidden('#player'))
+        pg.goto(URL+'#/collections'); pg.wait_for_timeout(300); pg.click('.shelf:last-of-type .card .open >> nth=1'); pg.wait_for_timeout(500); pg.click('#p-back'); pg.wait_for_timeout(300); S('10_mini')
+        w=pg.locator('#screen').bounding_box(); ok('small player keeps playing, 200x200 or more',pg.evaluate("__main.s.st")==1 and w['width']>=200 and w['height']>=200 and pg.is_visible('.shelf'),w)
+        k=pg.evaluate("now.v"); finish(pg); ok('small player goes on in a playlist',pg.evaluate("now.v")!=k and pg.is_visible('.shelf') and pg.evaluate("__main.s.st")==1)
+        ld=pg.evaluate("__loads"); pg.click('#m-open'); pg.wait_for_timeout(300); ok('opens big again without restarting',pg.evaluate("__loads")==ld and pg.is_visible('#panel'))
+        pg.keyboard.press('>'); ok('speed is remembered',pg.evaluate("db.rate")==1.25); pg.keyboard.press('k'); ok('K pauses',pg.evaluate("__main.s.st")==2); pg.keyboard.press('k'); pg.keyboard.press('<')
+        pg.click('#p-share') if eng=='x' else None
+        pg.click('#p-back'); pg.wait_for_timeout(200); pg.click('#m-close'); pg.wait_for_timeout(150); ok('close stops it',pg.is_hidden('#player') and pg.evaluate("__main.s.st")==5)
+        pg.goto(URL+'#/c/'+pg.evaluate("db.collections.find(c=>c.name=='Morning prayers').id")); pg.wait_for_timeout(300)
+        # manage
+        pg.click('[aria-label="Collection options"]'); pg.click('text=Change order'); pg.wait_for_timeout(300)
+        g=pg.locator('.grip').nth(0).bounding_box(); gx,gy=g['x']+20,g['y']+20; pg.mouse.move(gx,gy);pg.mouse.down();pg.mouse.move(gx,gy+90,steps=8);pg.mouse.up(); pg.click('text=Done'); pg.wait_for_timeout(200)
+        ok('drag to reorder is saved',pg.evaluate("JSON.parse(localStorage['apnatube.v1']).collections.find(c=>c.name=='Morning prayers').items.map(i=>i.yt).join()")=='vidFR000001,vidCH000001')
+        add(pg,'https://youtu.be/xssxssxssxs'); ok('code in a title is harmless',pg.evaluate("window.__xss")is None and '<img' in pg.inner_text('.grid'))
+        pg.click('.card > .icon >> nth=2'); pg.click('dialog >> text=Remove'); pg.wait_for_timeout(300); ok('remove',pg.locator('.card').count()==2); pg.click('#toast >> text=Undo'); pg.wait_for_timeout(300); ok('undo brings it back',pg.locator('.card').count()==3); pg.click('.card > .icon >> nth=2'); pg.click('dialog >> text=Remove'); pg.wait_for_timeout(300)
+        pg.click('.card > .icon >> nth=0'); pg.click('dialog >> text=Move to'); S('11_menu'); pg.click('dialog >> text=French'); pg.wait_for_timeout(200); ok('move refuses a duplicate',pg.locator('.card').count()==2)
+        pg.click('[aria-label="Collection options"]'); pg.wait_for_timeout(200); pg.click('dialog >> text=Rename'); pg.fill('input.title','Prayers'); pg.keyboard.press('Enter'); pg.wait_for_timeout(150); ok('rename in place',pg.inner_text('h1')=='Prayers' and pg.evaluate("JSON.parse(localStorage['apnatube.v1']).collections.some(c=>c.name=='Prayers')"))
+        n1=pg.evaluate('db.collections.length'); pg.click('[aria-label="Collection options"]'); pg.click('dialog >> text=Delete'); pg.wait_for_timeout(300); a1=pg.evaluate('db.collections.length'); pg.click('#toast >> text=Undo'); pg.wait_for_timeout(200); ok('delete with undo',a1==n1-1 and pg.evaluate('db.collections.length')==n1)
+        pg.goto(URL); pg.wait_for_timeout(300); pg.click('[aria-label=Settings]'); pg.wait_for_timeout(200); S('12_settings')
+        with pg.expect_download() as d: pg.click('text=Save a backup')
+        d.value.save_as('/tmp/apnatube-b.json'); before=pg.evaluate("localStorage['apnatube.v1']"); pg.evaluate("localStorage.removeItem('apnatube.v1')"); pg.goto('about:blank'); pg.goto(URL); pg.wait_for_timeout(300)
+        ok('empty after wipe',pg.is_visible('text=Start with a video you love')); pg.click('[aria-label=Settings]'); pg.set_input_files('input[type=file]','/tmp/apnatube-b.json'); pg.wait_for_timeout(300)
+        ok('backup restores everything',json.loads(pg.evaluate("localStorage['apnatube.v1']"))['collections']==json.loads(before)['collections'])
+        pg.goto(URL+'?text=Look%20https%3A%2F%2Fyoutu.be%2FvidSQ000001'); pg.wait_for_timeout(700); ok('shared link opens the add screen','SQL Window' in pg.inner_text('.found')); pg.goto(URL); pg.wait_for_timeout(200); pg.evaluate("(()=>{const d=new DataTransfer();d.setData('text','https://youtu.be/vidFR000002');document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()"); pg.wait_for_timeout(600); ok('paste anywhere',location_ok(pg) and 'Ordering' in pg.inner_text('.found'))
+        # feed
+        pg.goto(URL); pg.wait_for_timeout(300); r=pg.evaluate('''()=>{const keep=JSON.stringify(db),D=864e5,n=Date.now();const V=(id,y,a)=>({id,type:'video',yt:y,added:n-a*D});
+          db=blank();db.collections=[{id:'p',name:'P',items:[V('a','aaaaaaaaaaa',30)]},{id:'q',name:'Q',items:[V('b','bbbbbbbbbbb',1),V('c','ccccccccccc',60),V('d','ddddddddddd',10),V('e','eeeeeeeeeee',10),{id:'l',type:'playlist',yt:'PLx',title:'L',ids:['l0000000001','l0000000002','l0000000003'],added:n-9*D}]}];db.at={l:'l0000000001'};
+          Object.assign(vid('ddddddddddd'),{t:100,d:500});vid('l0000000001').done=true;vid('eeeeeeeeeee').done=true;vid('aaaaaaaaaaa').done=true;vid('aaaaaaaaaaa').p=5;db.habit={p:{s:[0,0,0,0],at:n}};db.habit.p.s[SLOT()]=6;
+          const f=feed(),ids=f.map(x=>x.id),why=Object.fromEntries(f.map(x=>[x.id,x.why]));db.habit.p.s=[0,0,0,0];db.habit.p.s[(SLOT()+1)%4]=6;const g=feed().map(x=>x.id);db=JSON.parse(keep);return {ids,why,g}}''')
+        ok('feed: unfinished first',r['g'][0]=='ddddddddddd',r); ok('feed: a playlist gives only its next video',[i for i in r['ids'] if i[0]=='l']==['l0000000002'],r)
+        ok('feed: finished ones leave',"eeeeeeeeeee" not in r['ids']); ok('feed: a daily habit returns only at its hour','aaaaaaaaaaa' in r['ids'] and 'aaaaaaaaaaa' not in r['g'],r); ok('feed: tells why',r['why'].get('aaaaaaaaaaa')=='Usually around now' and r['why']['bbbbbbbbbbb']=='New' and 'Waiting' in r['why']['ccccccccccc'],r)
+        # reliable and accurate
+        pg.goto(URL); pg.wait_for_timeout(300); n0=pg.evaluate("db.collections.length"); pg.evaluate("localStorage.removeItem('apnatube.v1.day')"); pg.reload(); pg.wait_for_timeout(300)
+        pg.evaluate("localStorage.setItem('apnatube.v1','{v:1,broken')"); pg.reload(); pg.wait_for_timeout(300)
+        ok('damaged library: comes back from the daily copy',pg.evaluate("db.collections.length")==n0 and n0>0 and 'broken' in pg.evaluate("localStorage['apnatube.v1.damaged']")); pg.evaluate("save()")
+        r=pg.evaluate('''()=>{const C=db.collections[0],keep=JSON.stringify(db),it={id:'zz',type:'video',yt:'zzzzzzzzzzz'};const o={};now={C,it,v:'zzzzzzzzzzz'};mini=false;$('endcard').hidden=true;ytOK=true;const old=yt;let T=0;yt={getCurrentTime:()=>T,getDuration:()=>1000,getPlaybackRate:()=>1};
+          heard=0;prev=0;T=45;wall=Date.now()-45000;tick();o.slow=heard;T=500;wall=Date.now()-500;tick();o.jump=heard;T=960;keepPlace();o.done=vid('zzzzzzzzzzz').done;o.again=resumeAt(vid('zzzzzzzzzzz'));now=null;yt=old;ytOK=false;db=JSON.parse(keep);save();return o}''')
+        ok('slow background timer still counts, a jump does not',r['slow']==45 and r['jump']==45,r); ok('leaving in the credits means watched',r['done'] is True and r['again']==0,r)
+        # what could be shared never holds anything private, and changes are dated
+        r=pg.evaluate('''()=>{const keep=JSON.stringify(db),o={};const pub=JSON.stringify([db.collections,db.videos]);o.leak=/"(t|d|done|p|rep|k|heard|s)":/.test(pub);o.kept=Object.values(db.seen).some(v=>v.done);
+          const C=db.collections[0],it=C.items[0],other=db.collections[1];o.dated=db.collections.every(c=>c.made&&c.changed);C.changed=other.changed=5;learnState();vid(idsOf(it)[0]).t=99;save();o.progressOnly=C.changed===5;
+          C.name+='!';save();o.changed=C.changed>5&&other.changed===5;undoable('x',()=>C.items.splice(0,1));o.gone=!!db.gone[it.id];document.querySelector('#toast button').click();o.back=!db.gone[it.id]&&db.collections[0].items[0].id===it.id;db=JSON.parse(keep);learnState();save();return o}''')
+        ok('private progress never sits in a collection',not r['leak'] and r['kept'],r); ok('changes and deletions are dated by themselves',r['dated'] and r['progressOnly'] and r['changed'] and r['gone'] and r['back'],r)
+        # a big library stays quick
+        r=pg.evaluate('''()=>{const keep=JSON.stringify(db);for(let c=0;c<60;c++){const items=[];for(let i=0;i<50;i++){const y='z'+String(c*100+i).padStart(10,'0');items.push({id:'i'+c+'-'+i,type:'video',yt:y,added:Date.now()-i*1e7});db.videos[y]={title:'T'+y,by:'B',at:Date.now()};vid(y).t=i}db.collections.push({id:'big'+c,name:'Big '+c,items})}
+          let t=performance.now();save();const s=performance.now()-t;t=performance.now();drawHome();const h=performance.now()-t;const size=lastRaw.length;db=JSON.parse(keep);learnState();save();return {s,h,size}}''')
+        ok('3,000 videos: saving and Home stay quick',r['s']<250 and r['h']<600 and r['size']<2e6,r); print('     ',{k:round(v) for k,v in r.items()})
+        # two tabs, one of them old
+        p2=c.new_page(); p2.route('**/*',handler); p2.goto(URL); p2.wait_for_timeout(300)
+        p2.evaluate("(()=>{window.addEventListener('storage',e=>e.stopImmediatePropagation(),true)})()"); pg.goto(URL); pg.wait_for_timeout(200)
+        r=pg.evaluate("(()=>{db.collections[0].name='From tab one';db.collections.push({id:'one',name:'One',items:[]});vid('oneoneoneon').t=11;save();return db.collections.length})()")
+        p2.evaluate("(()=>{lastRaw=lastRaw;const d=JSON.parse(lastRaw);db=Object.assign(blank(),d);})()") if 0 else None
+        k=p2.evaluate("(()=>{db.collections.push({id:'two',name:'Two',items:[]});vid('twotwotwotw').t=22;save();return {n:db.collections.map(c=>c.name),a:vid('oneoneoneon').t,b:vid('twotwotwotw').t}})()")
+        ok('an old tab never undoes a newer one','From tab one' in k['n'] and 'One' in k['n'] and 'Two' in k['n'] and k['a']==11 and k['b']==22,k)
+        pg.wait_for_timeout(200); pg.evaluate("(()=>{catchUp();undoable('x',()=>{db.collections=db.collections.filter(c=>c.id!='two')})})()"); k=p2.evaluate("(()=>{vid('twotwotwotw').t=33;save();return db.collections.some(c=>c.id=='two')})()"); ok('deleted stays deleted in the other tab',k is False); p2.close()
+        # when things fail
+        pg.evaluate("window.__d=draw;(()=>{const f=drawHome;drawHome=()=>{throw new Error('test')};route();drawHome=f})()"); ok('a broken page says so and offers a way out',pg.is_visible('text=Your library is safe')); pg.goto('about:blank'); pg.goto(URL); pg.wait_for_timeout(200)
+        # native feel
+        ta=pg.evaluate("[...document.querySelectorAll('body,#view,#view *,#panel,#sheet')].map(e=>getComputedStyle(e).touchAction)")
+        ok('pinch zoom blocked everywhere',all('pinch' not in t and t not in('auto','manipulation') for t in ta),set(ta))
+        for path in ('', '#/c/'+pg.evaluate("db.collections[0].id")):
+            pg.goto(URL+path); pg.wait_for_timeout(200); ok('nothing sticks out '+(path[:3] or 'home'),pg.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+        # big list
+        t0=time.time(); pg.goto(URL); pg.wait_for_timeout(200); add(pg,'https://www.youtube.com/playlist?list=PLBIGBIGBIGBIGBIG','Big',wait=1100); pg.click('.card .open'); pg.wait_for_timeout(500); pg.click('.queue-head'); pg.wait_for_timeout(300)
+        ok('200-video list draws gradually',pg.locator('.row').count()<60,pg.locator('.row').count()); ok('no errors',not errs,errs)
+        pg.evaluate("(()=>{const f=col=>db.collections.find(c=>c.name==col);db.collections=db.collections.filter(c=>c.name!='Big');const c=f('French');db.last={c:c.id,i:c.items[1].id,v:'plA00000001'};db.at[c.items[1].id]='plA00000001';Object.assign(vid('plA00000001'),{t:247,d:600,done:false});save()})()"); st=c.storage_state(); c.close()
+        if eng=='chromium':
+            for th in ('light','dark'):
+                c=b.new_context(viewport={'width':1280,'height':800},color_scheme=th,storage_state=st,service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(500); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_home.png')
+                pg.click('.hero .open') if pg.locator('.hero .open').count() else pg.wait_for_timeout(500)
+                SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_player.png'); pg.keyboard.press('t'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_theatre.png'); pg.click('#p-back'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_mini.png'); print('desk fit',pg.evaluate("[document.documentElement.scrollHeight,innerHeight]")); c.close()
+        b.close()
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(); pg=c.new_page(); pg.goto(URL); pg.wait_for_timeout(1500); c.set_offline(True); pg.reload(); pg.wait_for_timeout(500); ok('opens without internet',pg.is_visible('text=Start with a video you love')); b.close()
+# The visitor count: which page kind, never which video, collection or link.
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(service_workers='block'); pg=c.new_page()
+    root=__import__('pathlib').Path(__file__).resolve().parent.parent
+    def live(r):
+        u=r.request.url
+        if u.startswith('https://apnatube.vercel.app/_vercel'): return r.fulfill(content_type='text/javascript',body='window.__loaded=1')
+        if u.startswith('https://apnatube.vercel.app/'):
+            f=root/(u.split('vercel.app/')[1].split('?')[0].split('#')[0] or 'index.html'); t={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml'}.get(f.suffix,'application/octet-stream')
+            csp=json.loads((root/'vercel.json').read_text())['headers'][0]['headers'][0]['value']
+            return r.fulfill(content_type=t,body=f.read_bytes(),headers={'content-security-policy':csp}) if f.exists() else r.fulfill(status=404)
+        return handler(r)
+    pg.route('**/*',live); pg.goto('https://apnatube.vercel.app/?text=https://youtu.be/vidFR000001'); pg.wait_for_timeout(800); pg.click('text=Name your first') if 0 else None
+    pg.fill('.lines input','Private name'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300); pg.click('.feed .open'); pg.wait_for_timeout(500)
+    q=pg.evaluate("vaq.map(a=>a[0]=='beforeSend'?a[1]({url:'https://apnatube.vercel.app/?text=secret#/play/x/y/vidFR000001'}).url:JSON.stringify(a[1]))"); s=' '.join(q)
+    ok('visitor count works and stays private',pg.evaluate('window.__loaded')==1 and '/watch' in s and not any(w in s for w in ('vidFR','secret','Private','#','?')),q)
+    b.close()
+with sync_playwright() as p:
+    b=p.webkit.launch(); c=b.new_context(**{k:v for k,v in p.devices['iPhone 13'].items() if k!='default_browser_type'},service_workers='block'); pg=c.new_page()
+    def silent(r):
+        u=r.request.url
+        if 'localhost' in u: return r.continue_()
+        if 'iframe_api' in u: return r.fulfill(content_type='text/javascript',body='')
+        return handler(r)
+    pg.route('**/*',silent); pg.clock.install(); pg.goto(URL); pg.wait_for_timeout(50); pg.clock.run_for(400); ok('iPhone in Safari hears about the Home Screen first',pg.is_visible('text=add it to your Home Screen first'))
+    pg.evaluate("(()=>{db.collections.push({id:'c',name:'C',items:[{id:'i',type:'video',yt:'vidFR000001',added:1}]});save();go('play/c/i/vidFR000001')})()"); pg.clock.run_for(16000); pg.wait_for_timeout(100); ok('YouTube silent: a message, not a black box',pg.is_visible('text=Could not reach YouTube') and pg.is_visible('text=Try again'))
+    c2=b.new_context(service_workers='block'); q=c2.new_page(); q.route('**/*',lambda r: r.abort() if '/app.js' in r.request.url else r.continue_()); q.goto(URL); q.wait_for_timeout(3600); ok('app file missing: a message, not an empty page',q.is_visible('text=ApnaTube did not load')); b.close()
+print('failures',n)
+raise SystemExit(1 if n else 0)
