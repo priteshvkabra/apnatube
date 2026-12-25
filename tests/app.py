@@ -172,7 +172,8 @@ with sync_playwright() as p:
         p2.evaluate("(()=>{window.addEventListener('storage',e=>e.stopImmediatePropagation(),true)})()"); pg.goto(URL); pg.wait_for_timeout(200)
         r=pg.evaluate("(()=>{db.collections[0].name='From tab one';db.collections.push({id:'one',name:'One',items:[]});vid('oneoneoneon').t=11;save();return db.collections.length})()")
         p2.evaluate("(()=>{lastRaw=lastRaw;const d=JSON.parse(lastRaw);db=Object.assign(blank(),d);})()") if 0 else None
-        k=p2.evaluate("(()=>{db.collections.push({id:'two',name:'Two',items:[]});vid('twotwotwotw').t=22;save();return {n:db.collections.map(c=>c.name),a:vid('oneoneoneon').t,b:vid('twotwotwotw').t}})()")
+        p2.evaluate("(()=>{db.collections.push({id:'two',name:'Two',items:[]});vid('twotwotwotw').t=22;save()})()") # the browser may still show this tab the old copy for a moment
+        pg.wait_for_timeout(700); pg.evaluate('save()'); p2.wait_for_timeout(700); k=p2.evaluate("(()=>{save();const d=JSON.parse(localStorage.getItem('apnatube.v1'));return {n:d.collections.map(c=>c.name),a:(d.seen.oneoneoneon||{}).t,b:(d.seen.twotwotwotw||{}).t}})()")
         ok('an old tab never undoes a newer one','From tab one' in k['n'] and 'One' in k['n'] and 'Two' in k['n'] and k['a']==11 and k['b']==22,k)
         pg.wait_for_function("localStorage.getItem('apnatube.v1').includes('\"two\"')"); pg.evaluate("(()=>{catchUp();undoable('x',()=>{db.collections=db.collections.filter(c=>c.id!='two')})})()"); p2.evaluate("(()=>{vid('twotwotwotw').t=33;save()})()") # the browser may still show this tab the old copy for a moment
         pg.wait_for_timeout(700); pg.evaluate("save()"); p2.wait_for_timeout(700); k=p2.evaluate("(()=>{vid('twotwotwotw').t=34;save();return [db.collections.some(c=>c.id=='two'),JSON.parse(localStorage.getItem('apnatube.v1')).collections.some(c=>c.id=='two')]})()"); ok('deleted stays deleted in the other tab',k==[False,False],k); p2.close()
@@ -266,6 +267,12 @@ with sync_playwright() as p:
     LEFT=pg.evaluate("[document.querySelector('.mark').getBoundingClientRect().left]"); arrows=[]
     for h in ('collections','c/a','c/a/l','settings','add','play/a/v/vidFR000001'):
         pg.evaluate("h=>go(h)",h); pg.wait_for_timeout(250); arrows.append(pg.evaluate("[...document.querySelectorAll('.bar')].filter(e=>e.checkVisibility()).map(e=>[e.querySelector('.mark').getBoundingClientRect().left,[...e.querySelectorAll('.mark path,.where path')].filter(x=>x.checkVisibility()&&x.getAttribute('d')==PATHS.next).length>0,[...e.querySelectorAll('path')].some(x=>x.getAttribute('d')==PATHS.back)])[0]"))
+    G=[]
+    for h in ('','collections','c/a','c/b','c/a/l','settings','add','play/a/v/vidFR000001'):
+        pg.evaluate("h=>go(h)",h); pg.wait_for_timeout(200); G.append(pg.evaluate("[...document.querySelectorAll('.gear')].filter(e=>e.checkVisibility()).map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.right),Math.round(r.top+r.height/2)]})"))
+    ok('settings in the same corner on every page',all(len(g)==1 and g[0][0]==G[0][0][0] and abs(g[0][1]-G[0][0][1])<=1 for g in G),G)
+    pg.evaluate("go('c/a')"); pg.wait_for_timeout(150); pg.tap('#view .gear'); pg.wait_for_timeout(200); w=' '.join(pg.inner_text('#view .where').split()); pg.tap('#view .where button'); pg.wait_for_timeout(150); ok('settings from inside a collection: its name goes back there',w=='A Settings' and pg.evaluate('location.hash')=='#/c/a',w)
+    pg.evaluate("go('play/a/v/vidFR000001')"); pg.wait_for_timeout(500); pg.evaluate('__main.fire(1)'); pg.tap('#p-top .gear'); pg.wait_for_timeout(250); ok('settings from a video: it keeps playing small',pg.evaluate('location.hash')=='#/settings' and pg.evaluate('mini&&!!now')); pg.evaluate('closePlayer()')
     ok('top line: logo in one place, arrows one way, on every page',all(x==[LEFT[0],True,False] for x in arrows),(LEFT,arrows))
     pg.evaluate("go('c/a')"); pg.wait_for_timeout(200); pg.tap('.tab.plus'); pg.wait_for_timeout(200); ok('adding from a collection: its name is in the path',P()=='A Add',P()); pg.tap('.where button'); pg.wait_for_timeout(200); ok('and tapping it steps back',pg.evaluate('location.hash')=='#/c/a')
     pg.evaluate("go('play/a/l/plA00000000')"); pg.wait_for_timeout(500); pg.evaluate('__main.fire(1)'); pg.tap('#p-where'); pg.wait_for_timeout(200); ok('the path: the collection opens, the video keeps playing small',pg.evaluate('location.hash')=='#/c/a' and pg.evaluate('mini&&!!now'))
@@ -301,7 +308,7 @@ with sync_playwright() as p:
             c=b.new_context(viewport={'width':w,'height':hh},is_mobile=True,has_touch=True,service_workers='block'); pg=c.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(250)
             pg.evaluate("(()=>{const v=(i,y)=>({id:i,type:'video',yt:y,added:Date.now()});db.collections=[{id:'a',name:'Movies',items:[v('v','vidFR000001'),v('w','vidCH000001')]}];save();go('play/a/v/vidFR000001')})()"); pg.wait_for_timeout(500)
             B=lambda s: pg.evaluate("s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]}",s); v,m=B('#screen'),B('#p-top .mark')
-            fits=v[1]>=0 and v[3]<=hh+1 and v[0]>=0 and v[2]<=w; big=(v[3]-v[1]>=hh-1) or (v[2]-v[0]>=w-121); ok(f'sideways {eng} {w}x{hh}: all of the video, as large as it goes, logo beside it',fits and big and m[2]<=v[0],(v,m))
+            fits=v[1]>=0 and v[3]<=hh+1 and v[0]>=0 and v[2]<=w; big=(v[3]-v[1]>=hh-1) or (v[2]-v[0]>=w-121); ok(f'sideways {eng} {w}x{hh}: all of the video, as large as it goes, logo and settings beside it',fits and big and m[2]<=v[0] and B('#p-top .gear')[0]>=v[2] and B('#p-top .gear')[2]<=w,(v,m,B('#p-top .gear')))
             hit=pg.evaluate("([l,t,r,b])=>[[.5,.5],[.02,.05],[.98,.05],[.02,.95],[.98,.95]].every(([x,y])=>document.elementFromPoint(l+(r-l)*x,t+(b-t)*y).tagName=='IFRAME')",v); ok('every part of the player can be touched',hit and pg.evaluate("[...document.querySelectorAll('*')].every(e=>getComputedStyle(e).pointerEvents!='none'||!e.contains(document.querySelector('#screen iframe')))")); ok('no errors',not errs,errs); c.close()
         b.close()
 # Nothing cut, covered or past the edge: every page, six screens, the longest names.

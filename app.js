@@ -237,7 +237,11 @@ const go = p => { const to = '#/' + p, t = $('toast'); if (!t.classList.contains
 // One top line for every page, a path that always reads one way: ApnaTube > Movies. Every step before this page opens when tapped,
 // so there is no separate back arrow. The page's name is never cut, it wraps.
 const brand = short => h('button', { class: 'mark' + (short ? ' short' : ''), 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube'), icon('next'));
-const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right);
+// Settings is always in the top right corner, on every page.
+const gear = () => h('button', { class: 'icon gear', 'aria-label': 'Settings', 'aria-current': location.hash === '#/settings' ? 'page' : null, onclick: () => go('settings') }, icon('gear'));
+// Where I came from, so one tap on its name goes back there: Movies > Add, Movies > Settings.
+const inside = name => bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, name)].flat());
+const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right, gear());
 const part = id => { const v = vid(id); return v.done ? 100 : v.d ? Math.min(100, v.t / v.d * 100) : 0; };
 // The app is black and white so the pictures, in full colour, do the talking.
 function smaller(img, id) { if (!img.dataset.again) { img.dataset.again = 1; img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } }
@@ -321,7 +325,7 @@ function drawHome() {
   const hero = list.length && L && list[0].id === L.v && !only, any = db.collections.some(c => c.items.length);
   const pick = c => { only = c; drawHome(); scrollTo(0, 0); };
   view.replaceChildren(
-    h('header', { class: 'bar main' }, h('span', { class: 'mark' }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), h('button', { class: 'icon', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'))),
+    h('header', { class: 'bar main' }, h('span', { class: 'mark' }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), gear()),
     any && db.collections.length > 1 ? h('div', { class: 'filter' }, h('button', { class: 'chip', 'aria-pressed': String(!only), onclick: () => pick(null) }, 'All'),
       db.collections.filter(c => c.items.length).map(c => h('button', { class: 'chip', 'aria-pressed': String(only === c), onclick: () => pick(c) }, c.name))) : '',
     hero ? feedCard(list[0], true) : '',
@@ -331,7 +335,7 @@ function drawHome() {
 }
 function drawShelves() {
   view.replaceChildren(
-    h('header', { class: 'bar main' }, brand(), h('div', { class: 'where' }, h('h1', null, 'Collections'))),
+    h('header', { class: 'bar main' }, brand(), h('div', { class: 'where' }, h('h1', null, 'Collections')), gear()),
     ...db.collections.map(c => h('section', { class: 'shelf' },
       h('button', { class: 'shelf-head', onclick: () => go('c/' + c.id) }, h('h2', null, c.name), icon('next')),
       c.items.length ? h('div', { class: 'rail', tabindex: 0, 'aria-label': c.name }, c.items.map(i => card(c, i, e => itemMenu(c, i, e.currentTarget))))
@@ -568,7 +572,7 @@ function drawAdd() {
     }
   }
   let wait; input.addEventListener('input', () => { clearTimeout(wait); whole = false; sideText(); wait = setTimeout(check, 200); });
-  view.replaceChildren(bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, 'Add')].flat()), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), where, found, act)); drawWhere();
+  view.replaceChildren(inside('Add'), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), where, found, act)); drawWhere();
   into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); how(); scrollTo(0, 0); input.focus({ preventScroll: true }); }
 }
 // Paste a link anywhere and it is ready to save.
@@ -597,7 +601,7 @@ function drawSettings() {
       toast('Library restored', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); route(); }); go('');
     } catch { toast('That is not an ApnaTube backup'); }
   } });
-  view.replaceChildren(bar(h('h1', null, 'Settings')), h('div', { class: 'page' },
+  view.replaceChildren(inside('Settings'), h('div', { class: 'page' },
     h('div', { class: 'lines' },
       row('Appearance', [h('span', { class: 'val' }, cur[0].toUpperCase() + cur.slice(1)), icon(cur)], theme),
       row('Autoplay', h('i', { class: 'switch' }), () => { db.manual = !db.manual; save(); drawSettings(); }, { role: 'switch', 'aria-checked': String(!db.manual) }),
@@ -623,7 +627,7 @@ function validBackup(d) {
 let spent = 0, now = null, mini = false, playing = false, yt = null, ytOK = false, ticker = null, prev = 0, wall = 0, heard = 0, lastSave = 0;
 const pv = $('player');
 $('p-prev').append(icon('back')); $('p-next').append(icon('next'));
-$('p-top').prepend(brand(true)); $('p-where').onclick = () => go('c/' + now.C.id);
+$('p-top').prepend(brand(true)); $('p-top').append(gear()); $('p-where').onclick = () => go('c/' + now.C.id);
 const leave = () => go(from); // back to wherever I came from
 $('p-share').append(icon('share')); $('p-wide').append(icon('wide')); $('m-close').append(icon('close'));
 $('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = closePlayer; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);

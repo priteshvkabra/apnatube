@@ -197,6 +197,7 @@ svg[data-solid]{fill:currentColor;stroke:none}
   #player:not(.mini) .bar{position:absolute;left:0;top:4px;margin:0;width:var(--gap);min-height:0;justify-content:center}
   #player:not(.mini) .bar .where,#player:not(.mini) .bar .mark span,#player:not(.mini) .bar .mark svg:last-child{display:none}
   #player:not(.mini) .bar .mark{padding:0;width:44px;justify-content:center}
+  #player:not(.mini) .bar .gear{position:absolute;top:0;left:calc(100vw - (var(--gap) + 44px)/2)}
   #player:not(.mini) #p-wide{display:none}
 }
 
