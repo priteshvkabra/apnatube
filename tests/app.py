@@ -51,6 +51,11 @@ def add(pg,url,new=None,whole=False,wait=500):
     else: pg.click('.lines button.line >> nth=0')
     pg.wait_for_timeout(300)
 def location_ok(pg): return pg.evaluate('location.hash')=='#/add'
+def say(pg): return ' '.join(pg.inner_text('#p-repeat').split())
+def repeat(pg,want):
+    for _ in range(6):
+        if say(pg).startswith(want): return True
+        pg.click('.pill'); pg.wait_for_timeout(40)
 def finish(pg,full=True):
     pg.evaluate("f=>{const p=__main;if(f){for(let t=p.s.t;t<=20;t+=1){p.s.t=t;wall=Date.now()-1000;tick()}}p.s.t=20;p.fire(0)}",full); pg.wait_for_timeout(120)
 with sync_playwright() as p:
@@ -70,7 +75,7 @@ with sync_playwright() as p:
         add(pg,'https://youtu.be/vidFR000002'); ok('no duplicates',pg.locator('.card').count()==3)
         for bad in ('hello','https://www.youtube.com/playlist?list=WL','https://youtu.be/gone0000000','https://www.youtube.com/playlist?list=PLprivate000000000'):
             paste(pg,bad,11500 if 'private' in bad else 600)
-            ok('refuses '+bad[-22:],pg.is_visible('.note') and not pg.locator('.lines').count()); pg.click('.page .bar .icon'); pg.wait_for_timeout(200)
+            ok('refuses '+bad[-22:],pg.is_visible('.note') and not pg.locator('.lines').count()); pg.click('.bar .icon'); pg.wait_for_timeout(200)
         # watching
         pg.click('.card .open >> nth=0'); pg.wait_for_timeout(500); ok('plays',pg.evaluate("__main.s.id")=='vidFR000001'); S('3_player')
         bx=pg.locator('#panel').bounding_box(); y=bx['y']+30; pg.mouse.move(300,y);pg.mouse.down();pg.mouse.move(120,y,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
@@ -95,18 +100,25 @@ with sync_playwright() as p:
         pg.goto(URL); pg.wait_for_timeout(400); 
         # chanting
         add(pg,'https://youtu.be/vidCH000001','Morning prayers'); add(pg,'https://youtu.be/vidFR000001'); pg.click('.card .open >> nth=0'); pg.wait_for_timeout(400)
-        pg.click('.pill'); finish(pg); ok('no end repeat replays',pg.evaluate("__main.s.id=='vidCH000001'&&__main.s.st==1"))
-        pg.click('.count'); pg.wait_for_timeout(300); S('5_count'); pg.click('.picks >> text="11"'); pg.wait_for_timeout(200); k0=int(pg.inner_text('.count strong'))
-        finish(pg); ok('full play counts',int(pg.inner_text('.count strong'))==k0+1)
-        finish(pg,False); ok('skipping does not count',int(pg.inner_text('.count strong'))==k0+1)
-        pg.click('.pill');pg.click('.pill'); ok('tapping off and on keeps the count',int(pg.inner_text('.count strong'))==k0+1)
+        manual=pg.evaluate('(()=>{const m=!!db.manual;db.manual=false;save();return m})()'); steps=[say(pg)]
+        for _ in range(5): pg.click('.pill'); pg.wait_for_timeout(40); steps.append(say(pg))
+        ok('one button, five steps, back to off',steps==['Repeat','Repeat once','Repeat collection','Repeat 1 of 11','Repeat always','Repeat'],steps)
+        repeat(pg,'Repeat once'); finish(pg); ok('once: plays one more time, then is off',pg.evaluate("__main.s.id=='vidCH000001'&&__main.s.st==1") and say(pg)=='Repeat',say(pg)); finish(pg); pg.wait_for_timeout(250); ok('once: then it moves on',pg.evaluate("__main.s.id")=='vidFR000001')
+        repeat(pg,'Repeat collection'); finish(pg); pg.wait_for_timeout(300); ok('collection: after the last, the first',pg.evaluate("__main.s.id")=='vidCH000001' and say(pg)=='Repeat collection',say(pg))
+        finish(pg); pg.wait_for_timeout(300); ok('collection: and on again',pg.evaluate("__main.s.id")=='vidFR000001'); finish(pg); pg.wait_for_timeout(300)
+        pg.evaluate('m=>{db.manual=m;save()}',manual); repeat(pg,'Repeat always'); finish(pg); finish(pg); ok('always: replays without end',pg.evaluate("__main.s.id=='vidCH000001'&&__main.s.st==1"))
+        K=lambda: pg.evaluate('vid(now.v).rep.k'); repeat(pg,'Repeat 1 of'); pg.click('.count'); pg.wait_for_timeout(300); S('5_count'); pg.click('.picks >> text="11"'); pg.wait_for_timeout(200); k0=K()
+        finish(pg); ok('full play counts',K()==k0+1 and say(pg)=='Repeat 2 of 11',say(pg))
+        finish(pg,False); ok('skipping does not count',K()==k0+1)
+        [pg.click('.pill') for _ in range(5)]; ok('going round the steps keeps the count',K()==k0+1 and say(pg)=='Repeat 2 of 11',say(pg))
         finish(pg);finish(pg); S('6_repeat')
         pg.goto(URL);pg.wait_for_timeout(400); S('7_home'); ok('count kept after closing',f'{k0+3} of 11 done' in pg.inner_text('.hero .open'))
         pg.click('.hero .open'); pg.wait_for_timeout(500)
         for _ in range(11-k0-3): finish(pg)
         S('8_done'); ok('stops quietly at 11',pg.is_visible('text=11 of 11 complete') and pg.evaluate("__main.s.st")==5 and 'vidCH000001' in pg.url)
-        pg.click('text=Start again'); pg.wait_for_timeout(200); ok('start again from 0',pg.inner_text('.count strong')=='0')
-        pg.click('.count'); pg.wait_for_timeout(200); pg.fill('.picks input','22'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200); ok('any number works','of 22' in pg.inner_text('.count').replace('\n',' '))
+        pg.click('text=Start again'); pg.wait_for_timeout(200); ok('start again from the first',say(pg)=='Repeat 1 of 11',say(pg))
+        pg.click('.count'); pg.wait_for_timeout(200); pg.fill('.picks input','22'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200); ok('any number works',say(pg)=='Repeat 1 of 22',say(pg))
+        pg.evaluate("(()=>{const R=vid('vidCH000001').rep;window.__r=JSON.stringify(R);vid('vidCH000001').rep={on:true,n:0,k:4,heard:0};drawRepeat()})()"); ok('repeat from the first release still works',say(pg)=='Repeat always',say(pg)); pg.evaluate("(()=>{vid('vidCH000001').rep=JSON.parse(__r);save();drawRepeat()})()")
         pg.evaluate("window.__bad='vidFR000001'"); pg.click('#p-next'); pg.wait_for_timeout(300); ok('blocked video explained',pg.is_visible('text=This video cannot play here')); S('9_blocked')
         # small player
         pg.click('#p-back'); pg.wait_for_timeout(200); ok('nothing playing: leaving closes the player',pg.is_hidden('#player'))
@@ -163,7 +175,8 @@ with sync_playwright() as p:
         p2.evaluate("(()=>{lastRaw=lastRaw;const d=JSON.parse(lastRaw);db=Object.assign(blank(),d);})()") if 0 else None
         k=p2.evaluate("(()=>{db.collections.push({id:'two',name:'Two',items:[]});vid('twotwotwotw').t=22;save();return {n:db.collections.map(c=>c.name),a:vid('oneoneoneon').t,b:vid('twotwotwotw').t}})()")
         ok('an old tab never undoes a newer one','From tab one' in k['n'] and 'One' in k['n'] and 'Two' in k['n'] and k['a']==11 and k['b']==22,k)
-        pg.wait_for_timeout(200); pg.evaluate("(()=>{catchUp();undoable('x',()=>{db.collections=db.collections.filter(c=>c.id!='two')})})()"); k=p2.evaluate("(()=>{vid('twotwotwotw').t=33;save();return db.collections.some(c=>c.id=='two')})()"); ok('deleted stays deleted in the other tab',k is False); p2.close()
+        pg.wait_for_function("localStorage.getItem('apnatube.v1').includes('\"two\"')"); pg.evaluate("(()=>{catchUp();undoable('x',()=>{db.collections=db.collections.filter(c=>c.id!='two')})})()"); p2.evaluate("(()=>{vid('twotwotwotw').t=33;save()})()") # the browser may still show this tab the old copy for a moment
+        pg.wait_for_timeout(700); pg.evaluate("save()"); p2.wait_for_timeout(700); k=p2.evaluate("(()=>{vid('twotwotwotw').t=34;save();return [db.collections.some(c=>c.id=='two'),JSON.parse(localStorage.getItem('apnatube.v1')).collections.some(c=>c.id=='two')]})()"); ok('deleted stays deleted in the other tab',k==[False,False],k); p2.close()
         # when things fail
         pg.evaluate("window.__d=draw;(()=>{const f=drawHome;drawHome=()=>{throw new Error('test')};route();drawHome=f})()"); ok('a broken page says so and offers a way out',pg.is_visible('text=Your library is safe')); pg.goto('about:blank'); pg.goto(URL); pg.wait_for_timeout(200)
         # native feel
@@ -237,5 +250,48 @@ with sync_playwright() as p:
         ok('one video fills its row, edge to edge',r[-1][0]==r[-1][1] and r[-1][3]==0,r); ok('with more, the next one shows at the edge',r[0][2]>40 and r[0][3]>0,r)
         pg.goto(URL+'#/collections'); pg.wait_for_timeout(150); pg.tap('.tab >> nth=0'); pg.wait_for_timeout(150); ok('other pages open as before',pg.evaluate('location.hash')=='#/' and pg.is_visible('.feed')); ok('no errors',not errs,errs); b.close()
     b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(viewport={'width':1280,'height':800},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.click('text=Add a link'); pg.keyboard.type('https://youtu.be/vidFR000001'); pg.wait_for_timeout(700); ok('on a computer the cursor stays in the box',pg.evaluate("document.activeElement.type")=='url'); b.close()
+# Nothing cut, covered or past the edge: every page, six screens, the longest names.
+AUDIT="""()=>{const bad=[],W=innerWidth,vis=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return e.checkVisibility()&&s.opacity!=='0'&&r.width>0&&r.height>0},tag=e=>e.tagName.toLowerCase()+(typeof e.className=='string'&&e.className?'.'+e.className.trim().split(/\\\\s+/)[0]:'')+(e.id?'#'+e.id:'')+' "'+(e.textContent||e.placeholder||e.getAttribute('aria-label')||'').trim().slice(0,24)+'"';
+const dlg=document.querySelector('dialog[open]'),roots=dlg?[dlg]:[...document.querySelectorAll('main:not([hidden]),#tabs')],side='.rail,.filter',box=[];
+for(const root of roots)for(const e of root.querySelectorAll('*')){if(!vis(e)||e.closest('iframe'))continue;const r=e.getBoundingClientRect(),sc=e.closest(side),s=getComputedStyle(e);
+ if(!sc&&(r.right>W+1||r.left<-1))bad.push('past the edge: '+tag(e));
+ const words=[...e.childNodes].filter(n=>n.nodeType==3&&n.data.trim());
+ if(words.length&&!e.closest('svg')){if((s.overflowX!='visible'||e.closest('button,.where'))&&e.scrollWidth>e.clientWidth+1&&e.clientWidth&&s.textOverflow!='ellipsis')bad.push('text too wide: '+tag(e));
+  if(e.scrollHeight>e.clientHeight+3&&s.overflowY=='hidden'&&!e.closest('.name,.endcard'))bad.push('text cut: '+tag(e));
+  for(const n of words){const g=document.createRange();g.selectNodeContents(n);let first=true;for(const q of g.getClientRects())box.push([e,q,root])}}
+ else if(e.matches('svg,input,img,.switch,.btn,.chip'))box.push([e,r,root])}
+for(const b of box){let q=b[1];for(let e=b[0];e&&e!==b[2];e=e.parentElement)if(getComputedStyle(e).overflowY!='visible'||getComputedStyle(e).overflowX!='visible'){const c=e.getBoundingClientRect();q={left:Math.max(q.left,c.left),right:Math.min(q.right,c.right),top:Math.max(q.top,c.top),bottom:Math.min(q.bottom,c.bottom)}}b[1]=q}
+const over='.thumb,.stack,.solo';
+for(let i=0;i<box.length;i++)for(let j=i+1;j<box.length;j++){const [a,p,x]=box[i],[b,q,y]=box[j];if(x!==y||a===b||a.contains(b)||b.contains(a))continue;if(a.closest(over)&&a.closest(over)===b.closest(over))continue;
+ if(a.closest('.name')&&b.closest('.name')===a.closest('.name'))continue;const w=Math.min(p.right,q.right)-Math.max(p.left,q.left),h=Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top);if(w>1.5&&h>3)bad.push('overlap: '+tag(a)+' / '+tag(b)+' '+Math.round(w)+'x'+Math.round(h))}
+const v=document.querySelector('#view'),tb=document.querySelector('#tabs');if(!dlg&&v&&!v.hidden&&!tb.hidden&&W<960){scrollTo(0,1e6);const low=Math.max(0,...box.filter(([e])=>v.contains(e)).map(([e])=>e.getBoundingClientRect().bottom));if(low>tb.getBoundingClientRect().top+1)bad.push('under the bottom bar: '+Math.round(low));scrollTo(0,0)}
+return [...new Set(bad)]}"""
+LONG="Morning prayers and slow songs for the days when I need calm before the train leaves"[:80]
+with sync_playwright() as p:
+    b=p.webkit.launch(); total=0; seen=0
+    for w,hh in ((320,568),(390,664),(430,850),(844,390),(768,1024),(1280,800)):
+        c=b.new_context(viewport={'width':w,'height':hh},device_scale_factor=2,has_touch=w<900,is_mobile=w<900,service_workers='block',user_agent=p.devices['iPhone 13']['user_agent'] if w<900 else None); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(300)
+        def look(name):
+            global total,seen
+            pg.wait_for_timeout(280); r=pg.evaluate(AUDIT); seen+=1; total+=len(r); SHOTS and pg.screenshot(path=f'{SHOTS}/a_{w}_{name}.png')
+            for x in r[:6]: print('   ',w,name,x)
+        def at(h): pg.evaluate("h=>go(h)",h)
+        look('first'); at('collections'); look('no_collections'); at('add'); look('add')
+        pg.fill('.line-in input','not a link at all'); pg.wait_for_timeout(300); look('add_wrong')
+        pg.evaluate("""n=>{const v=(i,y)=>({id:i,type:'video',yt:y,added:Date.now()}),pl=i=>({id:i,type:'playlist',yt:'PLABCDEFGHIJKLMNOP',title:'A complete beginner course in everyday spoken French with exercises and slow listening practice',by:'Sample Language Channel',added:Date.now(),ids:Array.from({length:16},(_, k)=>'plA'+String(k).padStart(8,'0'))});
+          for(const [id,t] of [['longtitle01','Hanuman Chalisa 11 Times with Meaning, Slow and Clear for Beginners | Morning Path | Full HD Video'],['longtitle02','Supercalifragilisticexpialidociousandmoreandmoreandmoreandmoreandmoreandmoreandmoreandmoreandmoreand'],['longtitle03','\\u0939\\u0928\\u0941\\u092e\\u093e\\u0928 \\u091a\\u093e\\u0932\\u0940\\u0938\\u093e \\u0938\\u0941\\u092c\\u0939 \\u0915\\u093e \\u092a\\u093e\\u0920 \\u0927\\u0940\\u0930\\u0947 \\u0914\\u0930 \\u0938\\u094d\\u092a\\u0937\\u094d\\u091f']])Object.assign(about0(id),{title:t,by:'A Channel With Quite A Long Name Official',at:Date.now()});
+          db.collections=[{id:'a',name:n,items:[v('v','longtitle01'),pl('l'),v('w','longtitle02'),v('x','longtitle03')]},{id:'m',name:'Movies',items:[v('o','longtitle01')]},{id:'u',name:'Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww',items:[v('q','longtitle03')]},{id:'e',name:'Empty',items:[]},{id:'z',name:'All lists',items:Array.from({length:14},(_, k)=>pl('z'+k))}];
+          Object.assign(vid('longtitle02'),{t:500,d:9500});Object.assign(vid('longtitle03'),{t:0,d:300,done:true});save()}""",LONG)
+        for name,h in (('home',''),('collections','collections'),('collection','c/a'),('one_video','c/m'),('one_word','c/u'),('empty','c/e'),('playlist','c/a/l'),('settings','settings')): at(h); look(name)
+        at('c/a'); pg.click('[aria-label="Collection options"]'); look('menu'); pg.click('text=Rename'); look('rename'); pg.keyboard.press('Escape'); pg.click('[aria-label="Collection options"]'); pg.click('text=Change order'); look('order'); pg.click('text=Done')
+        at('add'); pg.fill('.line-in input','https://www.youtube.com/watch?v=longtitle01&list=PLABCDEFGHIJKLMNOP'); pg.wait_for_timeout(500); look('add_found'); pg.click('text=Whole playlist'); pg.wait_for_timeout(900); look('add_playlist')
+        at('play/a/v/longtitle01'); pg.wait_for_timeout(300)
+        for m in ('off','once','collection','count','always'):
+            if m=='count': look('watch_count'); pg.click('.count'); look('watch_choices'); pg.evaluate("vid(now.v).rep.k=5;drawRepeat()"); look('watch_reset')
+            else: look('watch_'+m)
+            pg.click('.pill')
+        at('play/a/l/plA00000003'); look('watch_playlist'); at('play/z/z6/plA00000003'); pg.wait_for_timeout(200); repeat(pg,'Repeat collection'); look('watch_many'); repeat(pg,'Repeat 1 of'); pg.evaluate('vid(now.v).rep.n=1008;vid(now.v).rep.k=999;drawRepeat()'); look('watch_big_count'); at('play/u/q/longtitle03'); look('watch_word'); finish(pg); look('watch_end')
+        at('play/a/v/longtitle01'); pg.wait_for_timeout(250); pg.evaluate('__main.fire(1)'); at('collections'); look('small_player'); c.close()
+    ok(f'nothing cut, covered or past the edge ({seen} screens)',total==0,total); b.close()
 print('failures',n)
 raise SystemExit(1 if n else 0)

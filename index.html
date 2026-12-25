@@ -33,18 +33,17 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="https://apnatube.vercel.app/apple-touch-icon.png">
 <link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
-<script src="theme.js?v=3"></script>
+<link rel="stylesheet" href="style.css?v=5">
+<script src="theme.js?v=5"></script>
 </head>
 <body>
 <main id="view"></main>
 <noscript><p style="padding:24px">ApnaTube needs JavaScript to play your videos.</p></noscript>
 
 <main id="player" hidden>
-  <header class="bar">
+  <header class="bar" id="p-top">
     <button class="icon" id="p-back" aria-label="Back"></button>
-    <span class="bar-title" id="p-where"></span>
-    <span class="icon"></span>
+    <div class="where"><p id="p-where"></p></div>
   </header>
   <div class="strip"><button id="m-open" aria-label="Open the player"></button><button class="icon" id="m-close" aria-label="Close"></button></div>
   <div class="stage">
@@ -73,7 +72,7 @@
 <nav id="tabs" aria-label="Main"></nav>
 <dialog id="sheet" tabindex="-1" autofocus></dialog>
 <div id="toast" role="status"></div>
-<script src="app.js?v=3"></script>
-<script src="visits.js?v=3"></script>
+<script src="app.js?v=5"></script>
+<script src="visits.js?v=5"></script>
 </body>
 </html>

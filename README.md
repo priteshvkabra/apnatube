@@ -6,7 +6,7 @@ Live: https://apnatube.vercel.app
 
 - **Collections** hold single videos and whole playlists. Swipe from one to the next.
 - **Home** puts your own videos in a useful order, and it ends.
-- **Repeat** a video 11, 21, 51, 108 or any number of times. The count is kept if you leave.
+- **Repeat** once, the whole collection, a count (11, 21, 51, 108 or any number) or always. The count is kept if you leave.
 - Carries on from the exact second, with a small player while you browse.
 - Free, no sign-up. Your library stays on your device.
 

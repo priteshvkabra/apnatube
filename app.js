@@ -55,7 +55,7 @@ function merge(base, a, b) { // base: what both started from. a: this tab. b: th
   for (const c of out.collections) { delete gone[c.id]; for (const i of c.items) delete gone[i.id]; } out.gone = gone;
   for (const part of ['videos', 'seen', 'at', 'habit']) { out[part] = Object.assign({}, b[part]); for (const k in a[part]) if (!(k in b[part]) || !same(a[part][k], base[part][k])) out[part][k] = a[part][k]; }
   out.days = Object.assign({}, b.days); for (const k in a.days) out.days[k] = (b.days[k] || 0) + Math.max(0, a.days[k] - (base.days[k] || 0));
-  for (const k of ['last', 'manual', 'rate', 'theatre']) if (!same(a[k], base[k])) out[k] = a[k];
+  for (const k of ['last', 'manual', 'rate', 'theatre', 'loop']) if (!same(a[k], base[k])) out[k] = a[k];
   return out;
 }
 function together(t) {
@@ -137,7 +137,8 @@ function clock(s) {
   return H ? `${H}:${String(M).padStart(2, '0')}:${S}` : `${M}:${S}`;
 }
 const titleOf = id => about0(id).title || 'YouTube video';
-const repOf = v => v && v.rep && v.rep.on ? v.rep : null; // switched off keeps its count, so a stray tap loses nothing
+const kind = v => !v || !v.rep || !v.rep.on ? 'off' : v.rep.m || (v.rep.n ? 'count' : 'always'); // how this one video repeats
+const repOf = v => kind(v) === 'count' ? v.rep : null; // switched off keeps its count, so a stray tap loses nothing
 
 /* ---------- reading links ---------- */
 const ID = /^[\w-]{11}$/;
@@ -231,9 +232,11 @@ function draw() {
 }
 addEventListener('hashchange', () => { if (location.hash !== drawn) route(); renew(); });
 // Draws the page within the tap, not a moment later: an iPhone opens its keyboard only for a box selected during the tap itself.
-const go = p => { const to = '#/' + p; if (location.hash !== to) { location.hash = to; route(); } };
-const bar = (backTo, ...right) => h('header', { class: 'bar' },
-  backTo != null && h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(backTo) }, icon('back')), h('span', { class: 'grow' }), ...right);
+const go = p => { const to = '#/' + p, t = $('toast'); if (!t.classList.contains('acts')) t.classList.remove('show'); if (location.hash !== to) { location.hash = to; route(); } };
+// One top line for every page, read as a path: ApnaTube > this page. The page's name is never cut, it wraps.
+const brand = short => h('button', { class: 'mark' + (short ? ' short' : ''), 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube'), icon('next'));
+const bar = (backTo, place, ...right) => h('header', { class: 'bar' },
+  backTo != null && h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(backTo) }, icon('back')), brand(backTo !== from), h('div', { class: 'where' }, place), ...right);
 const part = id => { const v = vid(id); return v.done ? 100 : v.d ? Math.min(100, v.t / v.d * 100) : 0; };
 // The app is black and white so the pictures, in full colour, do the talking.
 function smaller(img, id) { if (!img.dataset.again) { img.dataset.again = 1; img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } }
@@ -326,7 +329,7 @@ function drawHome() {
   const hero = list.length && L && list[0].id === L.v && !only, any = db.collections.some(c => c.items.length);
   const pick = c => { only = c; drawHome(); scrollTo(0, 0); };
   view.replaceChildren(
-    h('header', { class: 'bar home' }, h('span', { class: 'mark' }, logo(), 'ApnaTube'), h('span', { class: 'grow' }), h('button', { class: 'icon', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'))),
+    h('header', { class: 'bar main' }, h('span', { class: 'mark' }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), h('button', { class: 'icon', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'))),
     any && db.collections.length > 1 ? h('div', { class: 'filter' }, h('button', { class: 'chip', 'aria-pressed': String(!only), onclick: () => pick(null) }, 'All'),
       db.collections.filter(c => c.items.length).map(c => h('button', { class: 'chip', 'aria-pressed': String(only === c), onclick: () => pick(c) }, c.name))) : '',
     hero ? feedCard(list[0], true) : '',
@@ -336,7 +339,7 @@ function drawHome() {
 }
 function drawShelves() {
   view.replaceChildren(
-    h('div', { class: 'head top' }, h('h1', null, 'Collections')), week() || '',
+    h('header', { class: 'bar main' }, brand(), h('div', { class: 'where' }, h('h1', null, 'Collections'))), week() || '',
     ...db.collections.map(c => h('section', { class: 'shelf' },
       h('button', { class: 'shelf-head', onclick: () => go('c/' + c.id) }, h('h2', null, c.name), icon('next')),
       c.items.length ? h('div', { class: 'rail', tabindex: 0, 'aria-label': c.name }, c.items.map(i => card(c, i)))
@@ -374,9 +377,8 @@ function drawCollection(C, sorting) {
   const t = tally(C), sum = !t.all ? '' : t.seen === t.all ? 'All watched' : t.seen ? `${t.seen} of ${t.all} watched` : plural(t.all, 'video');
   $('tabs').hidden = !!sorting;
   view.replaceChildren(
-    sorting ? h('header', { class: 'bar' }, h('span', { class: 'grow' }), h('button', { class: 'text', onclick: () => drawCollection(C) }, 'Done'))
-      : bar('collections', h('button', { class: 'icon', 'aria-label': 'Collection options', onclick: e => collectionMenu(C, e.currentTarget) }, icon('more'))),
-    h('div', { class: 'head' }, h('h1', { id: 'title' }, C.name), h('p', { class: 'sub' }, sorting ? 'Drag to change the order' : sum)),
+    bar(sorting ? null : 'collections', [h('h1', { id: 'title' }, C.name), (sorting || sum) && h('p', { class: 'sub' }, sorting ? 'Drag to change the order' : sum)],
+      sorting ? h('button', { class: 'text', onclick: () => drawCollection(C) }, 'Done') : h('button', { class: 'icon', 'aria-label': 'Collection options', onclick: e => collectionMenu(C, e.currentTarget) }, icon('more'))),
     !C.items.length ? h('div', { class: 'blank' }, h('b', null, 'Nothing here yet'), h('p', null, 'Add a video or a whole playlist.'), h('button', { class: 'btn', onclick: () => addTo(C.id) }, 'Add a link'))
       : sorting ? h('div', { class: 'list' }, C.items.map(it => { const row = itemRow(C, it); row.dataset.id = it.id; row.firstChild.disabled = true; row.append(grip(row, C)); return row; }))
       : h('div', { class: 'grid' }, C.items.map(it => card(C, it, e => itemMenu(C, it, e.currentTarget)))));
@@ -410,9 +412,10 @@ function drawPlaylist(C, it) {
   const seen = it.ids.filter(i => vid(i).done).length;
   const at = it.ids.find(i => i === db.at[it.id]) || it.ids[0];
   view.replaceChildren(
-    bar('c/' + C.id, h('button', { class: 'icon', 'aria-label': 'Playlist options', onclick: e => itemMenu(C, it, e.currentTarget) }, icon('more'))),
+    bar('c/' + C.id, h('p', null, C.name)),
     h('div', { class: 'head' }, h('h1', { id: 'title' }, it.title), h('p', { class: 'sub' }, [it.by, seen ? `${seen} of ${it.ids.length} watched` : plural(it.ids.length, 'video')].filter(Boolean).join(' \u00b7 ')),
-      h('button', { class: 'btn', style: { marginTop: '18px' }, onclick: () => go(`play/${C.id}/${it.id}/${at}`) }, icon('play'), db.at[it.id] ? 'Continue' : 'Start')),
+      h('div', { class: 'begin' }, h('button', { class: 'btn', onclick: () => go(`play/${C.id}/${it.id}/${at}`) }, icon('play'), db.at[it.id] ? 'Continue' : 'Start'),
+        h('button', { class: 'icon', 'aria-label': 'Playlist options', onclick: e => itemMenu(C, it, e.currentTarget) }, icon('more')))),
     h('div', { id: 'fresh' }),
     gradually(h('div', { class: 'list' }), it.ids, id => videoRow(id, () => go(`play/${C.id}/${it.id}/${id}`), e => videoMenu(id, () => drawPlaylist(C, it), e.currentTarget), id === db.at[it.id] ? ' now' : '')));
   const job = after; after = null; if (job) job();
@@ -540,7 +543,7 @@ function drawAdd() {
     }
   }
   let wait; input.addEventListener('input', () => { clearTimeout(wait); whole = false; sideText(); wait = setTimeout(check, 200); });
-  view.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'bar line-in' }, h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(from) }, icon('back')), input, side), found));
+  view.replaceChildren(bar(from, h('h1', null, 'Add')), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), found));
   into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); scrollTo(0, 0); input.focus({ preventScroll: true }); }
 }
 // Paste a link anywhere and it is ready to save.
@@ -562,8 +565,7 @@ function drawSettings() {
       toast('Library restored', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); route(); }); go('');
     } catch { toast('That is not an ApnaTube backup'); }
   } });
-  view.replaceChildren(h('div', { class: 'page' }, h('header', { class: 'bar' }, h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(from) }, icon('back'))),
-    h('div', { class: 'head' }, h('h1', null, 'Settings')),
+  view.replaceChildren(bar(from, h('h1', null, 'Settings')), h('div', { class: 'page' },
     h('div', { class: 'lines' },
       row('Appearance', h('span', { class: 'val' }, cur[0].toUpperCase() + cur.slice(1)), theme),
       row('Autoplay', h('i', { class: 'switch' }), () => { db.manual = !db.manual; save(); drawSettings(); }, { role: 'switch', 'aria-checked': String(!db.manual) }),
@@ -588,7 +590,7 @@ function validBackup(d) {
 let spent = 0, now = null, mini = false, playing = false, yt = null, ytOK = false, ticker = null, prev = 0, wall = 0, heard = 0, lastSave = 0;
 const pv = $('player');
 $('p-back').append(icon('back')); $('p-prev').append(icon('back')); $('p-next').append(icon('next'));
-$('p-back').onclick = () => go(from); // back to wherever I came from
+$('p-back').after(brand(true)); $('p-back').onclick = () => go(from); // back to wherever I came from
 $('p-share').append(icon('share')); $('p-wide').append(icon('wide')); $('m-close').append(icon('close'));
 $('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = closePlayer; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);
 $('p-prev').onclick = () => slide(-1); $('p-next').onclick = () => slide(1);
@@ -634,6 +636,10 @@ const playItem = i => location.replace('#/' + playPath(now.C, i));
 const playWithin = id => mini ? openPlayer(now.C.id, now.it.id, id, true) : location.replace(`#/play/${now.C.id}/${now.it.id}/${id}`);
 let enter = 0;
 function slide(n) { const i = beside(n); if (i) { enter = n; playItem(i); } }
+function round(replay) { // the collection goes round: after the last one, the first. Each playlist from its start.
+  const C = now.C, it = beside(1) || C.items[0]; delete db.at[it.id]; const v = startOf(it);
+  if (it === now.it && v === now.v) replay(); else if (mini) openPlayer(C.id, it.id, v, true); else { enter = 1; playItem(it); }
+}
 const onward = () => { const id = within(1); id ? playWithin(id) : slide(1); };
 
 function drawInfo() {
@@ -642,7 +648,8 @@ function drawInfo() {
   $('p-info').replaceChildren(h('h2', null, titleOf(now.v)), h('p', { class: 'sub' }, about0(now.v).by || ''));
   $('p-prev').disabled = !beside(-1); $('p-next').disabled = !beside(1);
   $('p-dots').setAttribute('aria-label', `${i + 1} of ${items.length} in ${now.C.name}`);
-  $('p-dots').replaceChildren(...(items.length < 2 ? [] : items.length > 14 ? [`${i + 1} of ${items.length}`] : items.map((x, k) => h('i', { class: (x.type === 'playlist' ? 'dash' : '') + (k === i ? ' on' : '') }))));
+  const near = items.slice(Math.max(0, Math.min(i - 2, items.length - 5))).slice(0, 5); // five at most, so the row always fits
+  $('p-dots').replaceChildren(...(items.length < 2 ? [] : near.map(x => h('i', { class: (x.type === 'playlist' ? 'dash' : '') + (x === it ? ' on' : '') }))));
   $('p-prev').parentNode.hidden = items.length < 2;
 }
 // Only my own choices: the rest of this playlist, or the rest of this collection.
@@ -661,26 +668,32 @@ function arrive() { // the new item eases in from the side you moved towards
   e.animate([{ transform: `translateX(${n * 44}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' });
 }
 
-/* Repeat. rep = { on, n: how many times (0 means no end), k: how many are done, heard: seconds played in this round } */
+/* Repeat. One button, one tap at a time: off, once, the collection, a count, always.
+   rep = { on, m: once, count or always, n: how many times, k: how many are done, heard: seconds played in this round }. db.loop = the collection that goes round. */
 let choosing = false;
-function drawRepeat() {
-  const v = vid(now.v), r = repOf(v);
-  $('p-repeat').replaceChildren(h('div', { class: 'rep' },
-    h('button', { class: 'pill' + (r ? ' on' : ''), 'aria-pressed': String(!!r), onclick: () => { choosing = false; if (v.rep) v.rep.on = !v.rep.on; else v.rep = { on: true, n: 0, k: 0, heard }; save(); drawRepeat(); } }, icon('repeat'), 'Repeat'),
-    r && h('button', { class: 'count' + (r.n ? '' : ' plain'), onclick: () => { choosing = !choosing; drawRepeat(); }, 'aria-expanded': String(choosing), 'aria-label': r.n ? `${r.k} of ${r.n} done. Change the count.` : 'Set a count' },
-      r.n ? [h('strong', null, String(r.k)), `of ${r.n}`] : 'Set a count')));
-  drawPicks(r);
+const repeatMode = () => { const m = kind(vid(now.v)); return m === 'off' && db.loop === now.C.id ? 'all' : m; };
+function nextRepeat() {
+  const v = vid(now.v), all = ['off', 'once', 'all', 'count', 'always'], alone = now.C.items.flatMap(idsOf).length < 2;
+  let m = all[(all.indexOf(repeatMode()) + 1) % all.length]; if (m === 'all' && alone) m = 'count'; // a collection of one: nothing to go round
+  const R = v.rep = v.rep || { n: 0, k: 0, heard }; R.on = m !== 'off' && m !== 'all'; R.m = m; if (m === 'all') db.loop = now.C.id; else delete db.loop;
+  if (m === 'count' && (!R.n || R.k >= R.n)) { R.n = R.n || 11; R.k = 0; }
+  choosing = false; save(); drawRepeat();
 }
-// The count opens in the same place: tap a number and it is set.
-function drawPicks(r) {
-  if (!r || !choosing) return $('p-picks').replaceChildren();
-  const set = n => { r.n = n; if (n && r.k >= n) r.k = 0; choosing = false; save(); drawRepeat(); };
+function drawRepeat() { drawCount(); drawPicks(); }
+function drawCount() { // it names the play that is on, "4 of 11", so it never says 0
+  const m = repeatMode(), r = repOf(vid(now.v)), says = { once: ' once', all: ' collection', always: ' always' }[m] || '';
+  $('p-repeat').replaceChildren(h('div', { class: 'rep' },
+    h('button', { class: 'pill' + (m === 'off' ? '' : ' on'), 'aria-label': 'Repeat' + (r ? ` ${r.n} times` : says || ' is off'), onclick: nextRepeat }, icon('repeat'), r && r.n > 999 ? null : 'Repeat' + says),
+    r && h('button', { class: 'count', onclick: () => { choosing = !choosing; drawRepeat(); }, 'aria-expanded': String(choosing), 'aria-label': `${r.k} of ${r.n} done. Change the count.` }, h('strong', null, String(Math.min(r.k + 1, r.n))), `of ${r.n}`, icon('next'))));
+}
+function drawPicks() {
+  const r = repOf(vid(now.v)); if (!r || !choosing) return $('p-picks').replaceChildren();
+  const set = n => { r.n = n; if (r.k >= n) r.k = 0; choosing = false; save(); drawRepeat(); };
   const own = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, class: 'bare', placeholder: 'Other', 'aria-label': 'Any number', enterkeyhint: 'done' });
-  if (r.n && ![11, 21, 51, 108].includes(r.n)) own.value = r.n;
+  if (![11, 21, 51, 108].includes(r.n)) own.value = r.n;
   const mine = () => { const n = parseInt(own.value, 10); if (n > 0 && n !== r.n) set(n); };
   own.addEventListener('keydown', e => { if (e.key === 'Enter') mine(); }); own.addEventListener('change', mine);
-  $('p-picks').replaceChildren(h('div', { class: 'picks' }, [11, 21, 51, 108].map(n => h('button', { 'aria-pressed': String(r.n === n), onclick: () => set(n) }, String(n))),
-    h('button', { 'aria-pressed': String(!r.n), 'aria-label': 'No end', onclick: () => set(0) }, '\u221e'), own,
+  $('p-picks').replaceChildren(h('div', { class: 'picks' }, [11, 21, 51, 108].map(n => h('button', { 'aria-pressed': String(r.n === n), onclick: () => set(n) }, String(n))), own,
     r.k > 0 && h('button', { class: 'zero', onclick: () => { r.k = 0; choosing = false; save(); drawRepeat(); } }, 'Reset')));
 }
 function remember() { // after a minute of watching, note the time of day for this collection
@@ -723,21 +736,24 @@ function keepPlace() {
   const data = yt.getVideoData && yt.getVideoData(); if (data && data.video_id && data.video_id !== now.v) return; // still switching videos
   const v = vid(now.v), d = yt.getDuration() || 0, t = yt.getCurrentTime() || 0; if (!d || !t) return;
   v.t = t; v.d = d;
-  if (!v.done && !repOf(v) && d > 60 && t / d >= .95) { v.done = true; v.p = (v.p || 0) + 1; }
+  if (!v.done && kind(v) === 'off' && d > 60 && t / d >= .95) { v.done = true; v.p = (v.p || 0) + 1; }
   if (v.rep) v.rep.heard = heard; lastSave = Date.now(); save();
 }
 function ended() {
   const v = vid(now.v), d = yt.getDuration() || v.d || 0, r = repOf(v), tail = d - prev;
   if (tail > 0 && tail <= (Date.now() - wall) / 1000 * (yt.getPlaybackRate ? yt.getPlaybackRate() : 1) + 1.5) heard += tail;
   const full = !d || heard >= d * .9; heard = 0; prev = 0; v.t = 0; v.d = d;
+  const replay = () => { save(); drawCount(); yt.seekTo(0, true); yt.playVideo(); }, m = repeatMode();
+  if (m === 'always' || m === 'once') { v.rep.on = m === 'always'; v.rep.heard = 0; return replay(); } // once: this is that one more time, then it moves on
   if (r) {
     r.heard = 0; if (full) r.k++;
-    if (!r.n || r.k < r.n) { save(); drawRepeat(); yt.seekTo(0, true); yt.playVideo(); return; }
+    if (r.k < r.n) return replay();
     v.done = true; v.p = (v.p || 0) + 1; save(); drawRepeat(); // the count is complete: stop quietly, never jump to another video
     return endCard(`${r.k} of ${r.n} complete`, h('button', { class: 'btn quiet', onclick: again }, 'Start again'), h('button', { class: 'btn', onclick: $('p-back').onclick }, 'Finish'));
   }
   v.done = true; v.p = (v.p || 0) + 1; save();
   if (within(1)) return onward(); // a playlist flows on by itself
+  if (m === 'all') return round(replay);
   if (!db.manual && beside(1) && !mini) return slide(1); // on to my next pick, and it always ends with the collection
   const n = beside(1), left = tally(now.C);
   if (n) return endCard(n.type === 'playlist' ? n.title : titleOf(n.yt), h('button', { class: 'btn quiet', onclick: () => $('p-back').click() }, 'Done for now'), h('button', { class: 'btn', onclick: () => slide(1) }, 'Play next')), now && $('endcard').prepend(h('p', { class: 'sub' }, 'Up next'));
