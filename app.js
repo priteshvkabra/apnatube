@@ -211,8 +211,9 @@ async function readPlaylist(list, box) {
 /* ---------- screens ---------- */
 const view = $('view'), places = {}; let from = '', here = null, turn = 0; // from: the place to go back to
 addEventListener('scroll', () => { if (!view.hidden && !/^#\/(play|add|settings)/.test(location.hash)) places[from] = scrollY; }, { passive: true });
-let drawn = null; // the address on screen now
+let drawn = null, before = ''; // the address on screen now, and the one Settings was opened from
 function route() {
+  if (location.hash === '#/settings' && drawn !== '#/settings') before = drawn || '';
   drawn = location.hash;
   try { draw(); } catch (e) {
     console.error(e); try { closePlayer(); } catch {}
@@ -237,11 +238,12 @@ const go = p => { const to = '#/' + p, t = $('toast'); if (!t.classList.contains
 // One top line for every page, a path that always reads one way: ApnaTube > Movies. Every step before this page opens when tapped,
 // so there is no separate back arrow. The page's name is never cut, it wraps.
 const brand = short => h('button', { class: 'mark' + (short ? ' short' : ''), 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube'), icon('next'));
-// Settings is always in the top right corner, on every page.
-const gear = () => h('button', { class: 'icon gear', 'aria-label': 'Settings', 'aria-current': location.hash === '#/settings' ? 'page' : null, onclick: () => go('settings') }, icon('gear'));
+// Settings is always in the top right corner, on every page. In Settings the same button closes it, and I am back exactly where I was.
+const closeSettings = () => go(before.replace(/^#\/?/, ''));
+const gear = shut => shut ? h('button', { class: 'icon gear', 'aria-label': 'Close settings', onclick: closeSettings }, icon('close')) : h('button', { class: 'icon gear', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'));
 // Where I came from, so one tap on its name goes back there: Movies > Add, Movies > Settings.
 const inside = name => bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, name)].flat());
-const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right, gear());
+const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right, gear(location.hash === '#/settings'));
 const part = id => { const v = vid(id); return v.done ? 100 : v.d ? Math.min(100, v.t / v.d * 100) : 0; };
 // The app is black and white so the pictures, in full colour, do the talking.
 function smaller(img, id) { if (!img.dataset.again) { img.dataset.again = 1; img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } }
@@ -639,7 +641,7 @@ $('p-prev').append(icon('back')); $('p-next').append(icon('next'));
 $('p-top').prepend(brand(true)); $('p-top').append(gear()); $('p-where').onclick = () => go('c/' + now.C.id);
 const leave = () => go(from); // back to wherever I came from
 $('p-share').append(icon('share')); $('p-wide').append(icon('wide')); $('m-close').append(icon('close'));
-$('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = closePlayer; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);
+$('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = () => { closePlayer(); if (/^#\/play/.test(before)) before = '#/' + from; }; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);
 $('p-prev').onclick = () => slide(-1); $('p-next').onclick = () => slide(1);
 
 function openPlayer(cid, iid, v, small) {
@@ -818,6 +820,7 @@ addEventListener('pagehide', keepPlace);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { keepPlace(); renew(); } else catchUp(); });
 // The same keys people already use on YouTube.
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !sheet.open && !e.defaultPrevented && /^#\/(settings|add)$/.test(location.hash)) return location.hash === '#/settings' ? closeSettings() : go(from);
   if (!now || mini || sheet.open || e.target.closest('input') || e.altKey || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase(), on = ytOK && $('endcard').hidden;
   if (k === 'arrowright') slide(1); else if (k === 'arrowleft') slide(-1); else if (k === 'escape' && !document.fullscreenElement) leave();

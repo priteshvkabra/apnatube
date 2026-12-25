@@ -271,7 +271,6 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:30
   #view .where{padding-left:10px}#view .where.home h1{display:block}
   #view .bar.main+.filter{display:none}
   #view .where h1:not(:only-child){margin:0}#view .where:has(h1) button,#view .where button+svg{display:none} /* the menu already shows the way */
-  #view .gear[aria-current]{background:var(--fill)}
   #view .grid{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}#view .rail .card{flex-basis:calc((100% - (var(--cols) - 1)*18px)/var(--cols))} /* a card is the same size on every page */
   #view .page{margin:0}
   #view .list:not(:has(.grip)){max-width:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));column-gap:32px}
