@@ -236,7 +236,7 @@ const go = p => { const to = '#/' + p, t = $('toast'); if (!t.classList.contains
 // One top line for every page, read as a path: ApnaTube > this page. The page's name is never cut, it wraps.
 const brand = short => h('button', { class: 'mark' + (short ? ' short' : ''), 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube'), icon('next'));
 const bar = (backTo, place, ...right) => h('header', { class: 'bar' },
-  backTo != null && h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(backTo) }, icon('back')), brand(backTo !== from), h('div', { class: 'where' }, place), ...right);
+  backTo != null && h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(backTo) }, icon('back')), brand(true), h('div', { class: 'where' }, place), ...right);
 const part = id => { const v = vid(id); return v.done ? 100 : v.d ? Math.min(100, v.t / v.d * 100) : 0; };
 // The app is black and white so the pictures, in full colour, do the talking.
 function smaller(img, id) { if (!img.dataset.again) { img.dataset.again = 1; img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } }
@@ -316,8 +316,8 @@ function feedCard(x, hero) {
   const counting = R && R.n && R.k > 0 && R.k < R.n;
   return h('article', { class: 'card' + (hero ? ' hero' : '') }, h('button', { class: 'open', onclick: () => go(`play/${C.id}/${it.id}/${id}`) },
     thumb(id, counting ? R.k / R.n * 100 : v.done ? 0 : part(id), { big: true }),
-    h('div', { class: 'cap' }, h('div', { class: 'txt' }, h('div', { class: 'name', 'data-v': id }, titleOf(id)), h('div', { class: 'meta' }, [C.name, why].filter(Boolean).join(' \u00b7 '))),
-      hero && h('span', { class: 'play' }, icon('play')))));
+    h('div', { class: 'cap' }, h('div', { class: 'txt' }, h('div', { class: 'name', 'data-v': id }, titleOf(id)), h('div', { class: 'meta' }, [C.name, why].filter(Boolean).join(' \u00b7 '))))),
+    h('button', { class: 'icon', 'aria-label': 'Options for ' + titleOf(id), onclick: e => itemMenu(C, it, e.currentTarget, id) }, icon('more')));
 }
 let only = null;
 // Safari and the Home Screen app keep separate libraries, and Safari may clear its own after a week. So say it before the first video.
@@ -342,7 +342,7 @@ function drawShelves() {
     h('header', { class: 'bar main' }, brand(), h('div', { class: 'where' }, h('h1', null, 'Collections'))), week() || '',
     ...db.collections.map(c => h('section', { class: 'shelf' },
       h('button', { class: 'shelf-head', onclick: () => go('c/' + c.id) }, h('h2', null, c.name), icon('next')),
-      c.items.length ? h('div', { class: 'rail', tabindex: 0, 'aria-label': c.name }, c.items.map(i => card(c, i)))
+      c.items.length ? h('div', { class: 'rail', tabindex: 0, 'aria-label': c.name }, c.items.map(i => card(c, i, e => itemMenu(c, i, e.currentTarget))))
         : h('button', { class: 'hint', onclick: () => addTo(c.id) }, 'Add the first video'))),
     db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Add a link and name your first one.'), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link')));
 }
@@ -377,8 +377,9 @@ function drawCollection(C, sorting) {
   const t = tally(C), sum = !t.all ? '' : t.seen === t.all ? 'All watched' : t.seen ? `${t.seen} of ${t.all} watched` : plural(t.all, 'video');
   $('tabs').hidden = !!sorting;
   view.replaceChildren(
-    bar(sorting ? null : 'collections', [h('h1', { id: 'title' }, C.name), (sorting || sum) && h('p', { class: 'sub' }, sorting ? 'Drag to change the order' : sum)],
+    bar(sorting ? null : 'collections', h('h1', { id: 'title' }, C.name),
       sorting ? h('button', { class: 'text', onclick: () => drawCollection(C) }, 'Done') : h('button', { class: 'icon', 'aria-label': 'Collection options', onclick: e => collectionMenu(C, e.currentTarget) }, icon('more'))),
+    (sorting || sum) && h('p', { class: 'sub top' }, sorting ? 'Drag to change the order' : sum),
     !C.items.length ? h('div', { class: 'blank' }, h('b', null, 'Nothing here yet'), h('p', null, 'Add a video or a whole playlist.'), h('button', { class: 'btn', onclick: () => addTo(C.id) }, 'Add a link'))
       : sorting ? h('div', { class: 'list' }, C.items.map(it => { const row = itemRow(C, it); row.dataset.id = it.id; row.firstChild.disabled = true; row.append(grip(row, C)); return row; }))
       : h('div', { class: 'grid' }, C.items.map(it => card(C, it, e => itemMenu(C, it, e.currentTarget)))));
@@ -466,22 +467,22 @@ function collectionMenu(C, by) {
     pick('bin', 'Delete', () => { undoable(`${C.name} deleted`, () => { db.collections = db.collections.filter(c => c !== C); delete db.habit[C.id]; }); go('collections'); }));
 }
 const mark = (ids, done) => { ids.forEach(i => { const v = vid(i); v.done = done; v.t = 0; }); save(); };
-function itemMenu(C, it, by) {
-  const ids = idsOf(it), done = ids.every(i => vid(i).done), list = it.type === 'playlist', path = `c/${C.id}/${it.id}`, there = location.hash === '#/' + path;
+function itemMenu(C, it, by, one) { // one: the video on the card, where a playlist shows only its next one
+  const ids = one ? [one] : idsOf(it), done = ids.every(i => vid(i).done), list = it.type === 'playlist', path = `c/${C.id}/${it.id}`, there = location.hash === '#/' + path;
   const onPage = fn => () => { if (there) fn(); else { after = fn; go(path); } };
-  menu(by, list ? it.title : titleOf(it.yt),
+  menu(by, one ? titleOf(one) : list ? it.title : titleOf(it.yt),
     list && !there && pick('list', 'See all videos', () => go(path)),
     pick(done ? 'undo' : 'check', done ? 'Mark as not watched' : 'Mark as watched', () => { mark(ids, !done); route(); }),
-    list && pick('edit', 'Rename', onPage(() => editTitle(it.title, t => { it.title = t; }))),
-    list && pick('fresh', 'Check for new videos', onPage(() => refresh(it))),
-    act('move', 'Move to', () => moveMenu(C, it, by)),
-    pick('bin', 'Remove', () => { undoable('Removed', () => C.items.splice(C.items.indexOf(it), 1)); there ? go('c/' + C.id) : route(); }));
+    list && !one && pick('edit', 'Rename', onPage(() => editTitle(it.title, t => { it.title = t; }))),
+    list && !one && pick('fresh', 'Check for new videos', onPage(() => refresh(it))),
+    act('move', one && list ? 'Move playlist to' : 'Move to', () => moveMenu(C, it, by)),
+    pick('bin', one && list ? 'Remove playlist' : 'Remove', () => { undoable('Removed', () => C.items.splice(C.items.indexOf(it), 1)); there ? go('c/' + C.id) : route(); }));
 }
 function moveMenu(C, it, by) {
   const put = to => { closeSheet();
     if (to.items.some(i => i.type === it.type && i.yt === it.yt)) return toast('Already in ' + to.name);
     undoable('Moved to ' + to.name, () => { C.items.splice(C.items.indexOf(it), 1); to.items.push(it); if (!db.collections.includes(to)) db.collections.push(to); });
-    location.hash === '#/c/' + C.id ? route() : go('c/' + C.id); };
+    location.hash.startsWith(`#/c/${C.id}/`) ? go('c/' + C.id) : route(); }; // stay where I am, unless its own page is gone
   menu(by, 'Move to', db.collections.filter(c => c !== C).map(c => act('move', c.name, () => put(c))), newLine(t => put({ id: uid(), name: t, items: [] })));
 }
 function videoMenu(id, redraw, by) {
@@ -659,7 +660,7 @@ function drawNext() {
   box.replaceChildren(...[
     it.type === 'playlist' && rows(it.title, `${it.ids.indexOf(now.v) + 1} of ${it.ids.length}`, () => go(`c/${C.id}/${it.id}`),
       gradually(h('div', { class: 'list' }), it.ids.slice(it.ids.indexOf(now.v) + 1), id => videoRow(id, () => playWithin(id)))),
-    it.type === 'video' && items.length && rows('Next in ' + C.name, '', null, h('div', { class: 'list' }, items.map(i => itemRow(C, i, () => { enter = 1; playItem(i); }))))
+    it.type === 'video' && items.length && rows('Next in ' + C.name, '', () => go('c/' + C.id), h('div', { class: 'list' }, items.map(i => itemRow(C, i, () => { enter = 1; playItem(i); }))))
   ].filter(Boolean));
 }
 function arrive() { // the new item eases in from the side you moved towards

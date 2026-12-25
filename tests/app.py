@@ -250,6 +250,19 @@ with sync_playwright() as p:
         ok('one video fills its row, edge to edge',r[-1][0]==r[-1][1] and r[-1][3]==0,r); ok('with more, the next one shows at the edge',r[0][2]>40 and r[0][3]>0,r)
         pg.goto(URL+'#/collections'); pg.wait_for_timeout(150); pg.tap('.tab >> nth=0'); pg.wait_for_timeout(150); ok('other pages open as before',pg.evaluate('location.hash')=='#/' and pg.is_visible('.feed')); ok('no errors',not errs,errs); b.close()
     b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(viewport={'width':1280,'height':800},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.click('text=Add a link'); pg.keyboard.type('https://youtu.be/vidFR000001'); pg.wait_for_timeout(700); ok('on a computer the cursor stays in the box',pg.evaluate("document.activeElement.type")=='url'); b.close()
+# The same card has the same menu on Home and in Collections, and you stay where you are.
+with sync_playwright() as p:
+    b=p.webkit.launch(); c=b.new_context(**{k:v for k,v in p.devices['iPhone 13'].items() if k!='default_browser_type'},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(200)
+    pg.evaluate("(()=>{const v=(i,y)=>({id:i,type:'video',yt:y,added:Date.now()});db.collections=[{id:'a',name:'A',items:[v('v','vidFR000001'),{id:'l',type:'playlist',yt:'PLABCDEFGHIJKLMNOP',title:'List',by:'',added:Date.now(),ids:['plA00000000','plA00000001']}]},{id:'b',name:'B',items:[]}];save()})()")
+    pg.evaluate("Object.assign(about0('vidFR000001'),{title:'How French Rhythm Really Works',at:Date.now()});Object.assign(about0('plA00000000'),{title:'Lesson 1',at:Date.now()});save()") # names known, so the check never waits for them
+    ids=lambda k: pg.evaluate("k=>db.collections.find(c=>c.id==k).items.map(i=>i.id).join()",k)
+    def dots(sel,act): pg.tap(sel); pg.wait_for_timeout(120); pg.tap('dialog >> text='+act); pg.wait_for_timeout(200)
+    for hash,where in (('','Home'),('collections','Collections')):
+        pg.evaluate("h=>go(h)",hash); pg.evaluate('route()'); pg.wait_for_timeout(200); S=f'[aria-label="Options for How French Rhythm Really Works"]'
+        dots(S,'Remove'); gone=ids('a'); pg.tap('text=Undo'); pg.wait_for_timeout(200); ok('remove and undo on '+where,gone=='l' and ids('a')=='v,l' and pg.evaluate('location.hash')=='#/'+hash,(gone,ids('a')))
+        pg.tap(S); pg.wait_for_timeout(120); pg.tap('dialog >> text=Move to'); pg.wait_for_timeout(120); pg.tap('dialog >> .act >> text=B'); pg.wait_for_timeout(200); ok('move on '+where+' keeps me there',ids('b')=='v' and pg.evaluate('location.hash')=='#/'+hash,ids('b')); pg.tap('text=Undo'); pg.wait_for_timeout(200)
+    pg.evaluate("go('')"); pg.wait_for_timeout(200); dots('[aria-label^="Options for Lesson 1"]','Mark as watched'); ok('on Home a playlist card marks only the video it shows',pg.evaluate("[!!vid('plA00000000').done,!!vid('plA00000001').done]")==[True,False])
+    b.close()
 # Nothing cut, covered or past the edge: every page, six screens, the longest names.
 AUDIT="""()=>{const bad=[],W=innerWidth,vis=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return e.checkVisibility()&&s.opacity!=='0'&&r.width>0&&r.height>0},tag=e=>e.tagName.toLowerCase()+(typeof e.className=='string'&&e.className?'.'+e.className.trim().split(/\\\\s+/)[0]:'')+(e.id?'#'+e.id:'')+' "'+(e.textContent||e.placeholder||e.getAttribute('aria-label')||'').trim().slice(0,24)+'"';
 const dlg=document.querySelector('dialog[open]'),roots=dlg?[dlg]:[...document.querySelectorAll('main:not([hidden]),#tabs')],side='.rail,.filter',box=[];
@@ -284,6 +297,7 @@ with sync_playwright() as p:
           Object.assign(vid('longtitle02'),{t:500,d:9500});Object.assign(vid('longtitle03'),{t:0,d:300,done:true});save()}""",LONG)
         for name,h in (('home',''),('collections','collections'),('collection','c/a'),('one_video','c/m'),('one_word','c/u'),('empty','c/e'),('playlist','c/a/l'),('settings','settings')): at(h); look(name)
         at('c/a'); pg.click('[aria-label="Collection options"]'); look('menu'); pg.click('text=Rename'); look('rename'); pg.keyboard.press('Escape'); pg.click('[aria-label="Collection options"]'); pg.click('text=Change order'); look('order'); pg.click('text=Done')
+        at('settings'); pg.evaluate("db.last={c:'a',i:'w',v:'longtitle02'};save()"); at(''); look('home_watching'); at('settings'); pg.evaluate('db.last=null;save()'); at(''); pg.wait_for_timeout(150); pg.click('.feed .card >> nth=0 >> .icon'); look('home_menu'); pg.keyboard.press('Escape')
         at('add'); pg.fill('.line-in input','https://www.youtube.com/watch?v=longtitle01&list=PLABCDEFGHIJKLMNOP'); pg.wait_for_timeout(500); look('add_found'); pg.click('text=Whole playlist'); pg.wait_for_timeout(900); look('add_playlist')
         at('play/a/v/longtitle01'); pg.wait_for_timeout(300)
         for m in ('off','once','collection','count','always'):
