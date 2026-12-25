@@ -64,7 +64,7 @@ function together(t) {
 }
 function save() {
   stamp(); const t = theirs(); if (t) together(t);
-  try { const raw = JSON.stringify(db); localStorage.setItem(KEY, raw); lastRaw = raw; warned = false; return true; }
+  try { const raw = JSON.stringify(db); localStorage.setItem(KEY, raw); lastRaw = raw; warned = false; if (wideScreen.matches) drawMine(); return true; }
   catch { if (!warned) toast('This browser is not saving. Save a backup in Settings.'); warned = true; return false; }
 }
 function catchUp() { // another tab changed something, or this one has just come back
@@ -319,13 +319,14 @@ let only = null;
 // Safari and the Home Screen app keep separate libraries, and Safari may clear its own after a week. So say it before the first video.
 const tabOnIPhone = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
 function drawHome() {
+  if (wideScreen.matches) only = null; // the menu on the left lists the collections, so no second list on top
   if (only && !db.collections.includes(only)) only = db.collections.find(c => c.id === only.id) || null;
   const list = feed(only), L = db.last, k = list.findIndex(x => L && x.id === L.v && x.C.id === L.c); // what I was watching comes first
   if (k > 0) list.unshift(list.splice(k, 1)[0]);
-  const hero = list.length && L && list[0].id === L.v && !only, any = db.collections.some(c => c.items.length);
+  const hero = list.length && L && list[0].id === L.v && !only && !wideScreen.matches, any = db.collections.some(c => c.items.length);
   const pick = c => { only = c; drawHome(); scrollTo(0, 0); };
   view.replaceChildren(
-    h('header', { class: 'bar main' }, h('span', { class: 'mark' }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), gear()),
+    h('header', { class: 'bar main' }, h('span', { class: 'mark' }, logo(), h('span', null, 'ApnaTube')), h('div', { class: 'where home' }, h('h1', null, 'Home')), gear()),
     any && db.collections.length > 1 ? h('div', { class: 'filter' }, h('button', { class: 'chip', 'aria-pressed': String(!only), onclick: () => pick(null) }, 'All'),
       db.collections.filter(c => c.items.length).map(c => h('button', { class: 'chip', 'aria-pressed': String(only === c), onclick: () => pick(c) }, c.name))) : '',
     hero ? feedCard(list[0], true) : '',
@@ -345,7 +346,15 @@ function drawShelves() {
 function tabs(a) {
   const t = (name, ic, path, on) => h('button', { class: 'tab', 'aria-current': on ? 'page' : null, onclick: () => { if (on && from === path) return scrollTo({ top: 0, behavior: 'smooth' }); go(path); } }, icon(ic), h('span', null, name));
   $('tabs').hidden = false;
-  $('tabs').replaceChildren(t('Home', 'home', '', !a), h('button', { class: 'tab plus' + (a === 'add' ? ' on' : ''), 'aria-label': 'Add', onclick: () => addTo(here && here.id) }, h('i', null, icon('plus'))), t('Collections', 'shelves', 'collections', a === 'collections' || a === 'c'));
+  $('tabs').replaceChildren(t('Home', 'home', '', !a), h('button', { class: 'tab plus' + (a === 'add' ? ' on' : ''), 'aria-label': 'Add', onclick: () => addTo(here && here.id) }, h('i', null, icon('plus'))), t('Collections', 'shelves', 'collections', a === 'collections' || (a === 'c' && !wideScreen.matches)), h('div', { id: 'mine' }));
+  drawMine();
+}
+// On a computer the menu on the left also lists my collections, the way YouTube lists subscriptions.
+const wideScreen = matchMedia('(min-width:960px)');
+wideScreen.addEventListener('change', () => { if (!$('tabs').hidden && !now) route(); });
+function drawMine() {
+  const box = $('mine'); if (!box) return; const open = location.hash.split('/')[1] === 'c' && location.hash.split('/')[2];
+  box.replaceChildren(...db.collections.map(c => h('button', { class: 'tab', 'aria-current': c.id === open ? 'page' : null, onclick: () => go('c/' + c.id) }, h('span', null, c.name))));
 }
 
 function videoRow(id, open, menu, extra) {
@@ -508,7 +517,7 @@ function addTo(cid, text) { into = cid || null; waiting = text || ''; if (locati
 function drawAdd() {
   let whole = false, link = null, ready = null;
   const input = h('input', { type: 'url', class: 'bare', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', placeholder: 'Paste a YouTube link', 'aria-label': 'YouTube link' });
-  const side = h('button', { class: 'text' }), found = h('div', { class: 'found', 'aria-live': 'polite' }), into2 = into;
+  const side = h('button', { class: 'text' }), found = h('div', { class: 'found', 'aria-live': 'polite' }), into2 = into || (here && here.id);
   const canPaste = !!(navigator.clipboard && navigator.clipboard.readText);
   const sideText = () => { side.textContent = input.value ? 'Clear' : 'Paste'; side.hidden = !input.value && !canPaste; };
   side.onclick = async () => { if (input.value) { input.value = ''; input.focus(); check(); } else try { input.value = await navigator.clipboard.readText(); check(); } catch { input.focus(); } };

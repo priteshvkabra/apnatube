@@ -256,12 +256,28 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:30
 [aria-checked=true] .switch{background:var(--ink)}[aria-checked=true] .switch::after{transform:translateX(18px)}
 @media(max-width:359px){.pill{gap:5px;padding:0}.dots{display:none}.steps .icon,#p-share{width:40px}}
 /* Laptops and up: the same three buttons move to the side. */
+#mine{display:none}.where.home h1{display:none}
+/* A computer: a menu on the left with the logo on top and my collections below, and one left edge for everything else. */
 @media(min-width:960px){
-  #tabs{top:0;right:auto;width:84px;height:auto;flex-direction:column;justify-content:flex-start;gap:10px;padding:72px 0 0;border:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-  .tab{flex:none;width:72px;height:66px;border-radius:12px}.tab:hover{background:var(--fill)}
-  #view{padding-left:100px}
-  #player:not(.mini){max-width:1720px}
+  main{--side:24px;--menu:220px;--cols:3}
+  #tabs{top:56px;right:auto;bottom:0;width:220px;height:auto;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;padding:8px 12px 16px;border:0;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+  .tab{flex:none;width:100%;height:auto;min-height:44px;flex-direction:row;justify-content:flex-start;gap:16px;padding:8px 12px;border-radius:10px;font-size:15px;line-height:1.3;color:var(--ink);text-align:left}
+  .tab:hover,.tab[aria-current],.tab.plus.on{background:var(--fill)}
+  .tab.plus::after{content:"Add"}#tabs .tab.plus i{width:23px;height:23px;background:none;color:inherit}
+  #mine:not(:empty){display:block;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+  #mine .tab{color:var(--soft);min-height:40px;overflow-wrap:anywhere}#mine .tab span{min-width:0}#mine .tab[aria-current]{color:var(--ink)}
+  #view{max-width:none;padding-left:calc(var(--menu) + var(--side))}
+  #view .mark{position:fixed;left:24px;top:6px;padding:0;z-index:8}#view .mark svg:last-child:not(:first-child){display:none}
+  #view .where{padding-left:10px}#view .where.home h1{display:block}
+  #view .bar.main+.filter{display:none}
+  #view .where h1:not(:only-child){margin:0}#view .where:has(h1) button,#view .where button+svg{display:none} /* the menu already shows the way */
+  #view .gear[aria-current]{background:var(--fill)}
+  #view .grid{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}#view .rail .card{flex-basis:calc((100% - (var(--cols) - 1)*18px)/var(--cols))} /* a card is the same size on every page */
+  #view .page{margin:0}
+  #view .list:not(:has(.grip)){max-width:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));column-gap:32px}
+  #view .begin{justify-content:flex-start;gap:10px}
 }
+@media(min-width:1500px){main{--cols:4}}@media(min-width:1900px){main{--cols:5}}@media(min-width:2400px){main{--cols:6}}
 @media(min-width:760px){.needs-room #view{padding-bottom:320px}}
 #toast.acts.show{pointer-events:auto}
 #toast.acts{padding-right:8px}

@@ -250,6 +250,21 @@ with sync_playwright() as p:
         ok('one video fills its row, edge to edge',r[-1][0]==r[-1][1] and r[-1][3]==0,r); ok('with more, the next one shows at the edge',r[0][2]>40 and r[0][3]>0,r)
         pg.goto(URL+'#/collections'); pg.wait_for_timeout(150); pg.tap('.tab >> nth=0'); pg.wait_for_timeout(150); ok('other pages open as before',pg.evaluate('location.hash')=='#/' and pg.is_visible('.feed')); ok('no errors',not errs,errs); b.close()
     b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(viewport={'width':1280,'height':800},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.click('text=Add a link'); pg.keyboard.type('https://youtu.be/vidFR000001'); pg.wait_for_timeout(700); ok('on a computer the cursor stays in the box',pg.evaluate("document.activeElement.type")=='url'); b.close()
+# A computer: the logo above a menu that lists my collections, one left edge for everything else.
+with sync_playwright() as p:
+    for eng in ('webkit','chromium'):
+        b=p.webkit.launch() if eng=='webkit' else p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(viewport={'width':1400,'height':702},service_workers='block'); pg=c.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(250)
+        pg.evaluate("(()=>{const v=(i,y)=>({id:i,type:'video',yt:y,added:Date.now()});db.collections=[...Array.from({length:24},(_,k)=>({id:'c'+k,name:'Collection '+k,items:[v('v'+k,'vidFR000001')]})),{id:'l',name:'Lists',items:[{id:'p',type:'playlist',yt:'PLABCDEFGHIJKLMNOP',title:'List',by:'',added:1,ids:['plA00000000','plA00000001','plA00000002']}]}];save();route()})()"); pg.wait_for_timeout(250)
+        X=lambda s: pg.evaluate("s=>[...document.querySelectorAll(s)].filter(e=>e.checkVisibility()).map(e=>Math.round(e.getBoundingClientRect().left))[0]",s)
+        edge=[]; logo=[]
+        for h,s in (('','.grid .card'),('collections','.where h1'),('collections','.shelf-head'),('c/c0','.where h1'),('c/c0','.grid .card'),('c/l/p','.row'),('settings','.line .grow'),('add','.line-in')): pg.evaluate("h=>go(h)",h); pg.wait_for_timeout(150); edge.append(X(s)); logo.append(X('.mark'))
+        pg.evaluate("go('play/c0/v0/vidFR000001')"); pg.wait_for_timeout(300); logo.append(X('#p-top .mark svg')); W=[]
+        for h in ('','collections','c/c0'): pg.evaluate("h=>go(h)",h); pg.wait_for_timeout(150); W.append(pg.evaluate("Math.round(document.querySelector('#view .card').getBoundingClientRect().width)"))
+        ok('a card is one size on every page',len(set(W))==1,W); pg.evaluate("go('')"); pg.wait_for_timeout(150); ok('collections are listed once on Home',pg.is_hidden('.filter') and pg.inner_text('#view h1')=='Home')
+        ok(f'computer {eng}: one left edge, logo in one place',len(set(edge))==1 and max(logo)-min(logo)<=1,(edge,logo))
+        pg.evaluate("go('')"); pg.wait_for_timeout(200); ok('the menu lists every collection and opens it',pg.locator('#mine .tab').count()==25); pg.click('#mine .tab >> text="Collection 3"'); pg.wait_for_timeout(200); ok('and shows which one is open',pg.inner_text('#view h1')=='Collection 3' and pg.inner_text('#mine [aria-current]')=='Collection 3' and pg.locator('#tabs [aria-current]').count()==1)
+        pg.evaluate("document.querySelector('#tabs').scrollTo(0,9999)"); pg.wait_for_timeout(100); ok('a long list never slides under the logo',pg.evaluate("document.querySelector('#tabs').getBoundingClientRect().top>=document.querySelector('#view .mark').getBoundingClientRect().bottom"))
+        pg.click('[aria-label="Collection options"]'); pg.click('dialog >> text=Rename'); pg.fill('input.title','Renamed'); pg.keyboard.press('Enter'); pg.wait_for_timeout(150); ok('a new name shows in the menu at once','Renamed' in pg.inner_text('#mine')); pg.set_viewport_size({'width':800,'height':700}); pg.wait_for_timeout(250); ok('a narrow window goes back to the bar at the bottom',pg.is_hidden('#mine') and pg.evaluate("document.querySelector('#tabs').getBoundingClientRect().bottom")==700); ok('no errors',not errs,errs); b.close()
 # The same card has the same menu on Home and in Collections, and you stay where you are.
 with sync_playwright() as p:
     b=p.webkit.launch(); c=b.new_context(**{k:v for k,v in p.devices['iPhone 13'].items() if k!='default_browser_type'},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(200)
@@ -330,7 +345,7 @@ return [...new Set(bad)]}"""
 LONG="Morning prayers and slow songs for the days when I need calm before the train leaves"[:80]
 with sync_playwright() as p:
     b=p.webkit.launch(); total=0; seen=0
-    for w,hh in ((320,568),(390,664),(430,850),(844,390),(768,1024),(1280,800)):
+    for w,hh in ((320,568),(390,664),(430,850),(844,390),(768,1024),(960,700),(1400,702),(2200,1200)):
         c=b.new_context(viewport={'width':w,'height':hh},device_scale_factor=2,has_touch=w<900,is_mobile=w<900,service_workers='block',user_agent=p.devices['iPhone 13']['user_agent'] if w<900 else None); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(300)
         def look(name):
             global total,seen
