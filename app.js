@@ -113,6 +113,13 @@ function icon(name) {
   if (name === 'play') s.setAttribute('data-solid', ''); if (name === 'more') p.setAttribute('stroke-width', '2.800');
   s.append(p); return s;
 }
+// The app icon without its tile, so it sits quietly beside the name and follows light and dark.
+function logo() {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '98 120 316 272'); s.setAttribute('aria-hidden', 'true');
+  [['rect', { x: 98, y: 184, width: 26, height: 144, rx: 13, opacity: .42 }], ['rect', { x: 142, y: 154, width: 34, height: 204, rx: 17, opacity: .7 }], ['rect', { x: 194, y: 120, width: 220, height: 272, rx: 46 }], ['path', { d: 'M276 210v92l74-46z' }]]
+    .forEach(([t, a]) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); s.append(e); });
+  return s;
+}
 let toastTimer;
 function toast(text, undo) {
   const e = $('toast'); e.replaceChildren(text, undo ? h('button', { onclick: () => { e.classList.remove('show'); undo(); } }, 'Undo') : '');
@@ -319,7 +326,7 @@ function drawHome() {
   const hero = list.length && L && list[0].id === L.v && !only, any = db.collections.some(c => c.items.length);
   const pick = c => { only = c; drawHome(); scrollTo(0, 0); };
   view.replaceChildren(
-    h('header', { class: 'bar home' }, h('span', { class: 'mark' }, 'ApnaTube'), h('span', { class: 'grow' }), h('button', { class: 'icon', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'))),
+    h('header', { class: 'bar home' }, h('span', { class: 'mark' }, logo(), 'ApnaTube'), h('span', { class: 'grow' }), h('button', { class: 'icon', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'))),
     any && db.collections.length > 1 ? h('div', { class: 'filter' }, h('button', { class: 'chip', 'aria-pressed': String(!only), onclick: () => pick(null) }, 'All'),
       db.collections.filter(c => c.items.length).map(c => h('button', { class: 'chip', 'aria-pressed': String(only === c), onclick: () => pick(c) }, c.name))) : '',
     hero ? feedCard(list[0], true) : '',

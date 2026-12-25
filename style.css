@@ -25,7 +25,8 @@ main{--side:16px;max-width:1720px;margin:0 auto;min-height:100dvh;
 .bar.home{margin-left:0}
 .bar-title{flex:1;min-width:0;text-align:center;font-size:15px;font-weight:470;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grow{flex:1}
-.mark{font-size:22px;font-weight:600;letter-spacing:-.03em}
+.mark{display:flex;align-items:center;gap:9px;font-size:22px;font-weight:600;letter-spacing:-.03em}
+.mark svg{width:24px;height:21px;flex:none;fill:currentColor;stroke:none}.mark path{fill:var(--bg);stroke:var(--bg);stroke-width:26;stroke-linejoin:round}
 .icon{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none;transition:background .15s}
 .icon:active{background:var(--fill)}
 .icon:disabled{opacity:.2;cursor:default}
@@ -86,6 +87,7 @@ svg[data-solid]{fill:currentColor;stroke:none}
 .shelf-head svg{width:18px;height:18px;color:var(--soft);margin-top:2px}
 .rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:var(--side);margin:0 calc(-1*var(--side));padding:0 var(--side);scrollbar-width:none}
 .rail .card{flex:0 0 min(74vw,300px);scroll-snap-align:start}
+@media(max-width:620px){.rail .card:only-child{flex-basis:100%}} /* alone it fills the row; with more, the next one shows at the edge */
 .hint{color:var(--soft);min-height:56px;width:100%;border-radius:12px;background:var(--fill)}
 .card{position:relative;min-width:0}
 .card .open{display:block;width:100%;text-align:left;border-radius:12px}
