@@ -75,7 +75,7 @@ with sync_playwright() as p:
         add(pg,'https://youtu.be/vidFR000002'); ok('no duplicates',pg.locator('.card').count()==3)
         for bad in ('hello','https://www.youtube.com/playlist?list=WL','https://youtu.be/gone0000000','https://www.youtube.com/playlist?list=PLprivate000000000'):
             paste(pg,bad,11500 if 'private' in bad else 600)
-            ok('refuses '+bad[-22:],pg.is_visible('.note') and not pg.locator('.lines').count()); pg.click('.bar .icon'); pg.wait_for_timeout(200)
+            ok('refuses '+bad[-22:],pg.is_visible('.note') and not pg.locator('.lines').count()); pg.evaluate('go(from)'); pg.wait_for_timeout(200)
         # watching
         pg.click('.card .open >> nth=0'); pg.wait_for_timeout(500); ok('plays',pg.evaluate("__main.s.id")=='vidFR000001'); S('3_player')
         bx=pg.locator('#panel').bounding_box(); y=bx['y']+30; pg.mouse.move(300,y);pg.mouse.down();pg.mouse.move(120,y,steps=6);pg.mouse.up();pg.wait_for_timeout(300)
@@ -121,14 +121,14 @@ with sync_playwright() as p:
         pg.evaluate("(()=>{const R=vid('vidCH000001').rep;window.__r=JSON.stringify(R);vid('vidCH000001').rep={on:true,n:0,k:4,heard:0};drawRepeat()})()"); ok('repeat from the first release still works',say(pg)=='Repeat always',say(pg)); pg.evaluate("(()=>{vid('vidCH000001').rep=JSON.parse(__r);save();drawRepeat()})()")
         pg.evaluate("window.__bad='vidFR000001'"); pg.click('#p-next'); pg.wait_for_timeout(300); ok('blocked video explained',pg.is_visible('text=This video cannot play here')); S('9_blocked')
         # small player
-        pg.click('#p-back'); pg.wait_for_timeout(200); ok('nothing playing: leaving closes the player',pg.is_hidden('#player'))
-        pg.goto(URL+'#/collections'); pg.wait_for_timeout(300); pg.click('.shelf:last-of-type .card .open >> nth=1'); pg.wait_for_timeout(500); pg.click('#p-back'); pg.wait_for_timeout(300); S('10_mini')
+        pg.evaluate('leave()'); pg.wait_for_timeout(200); ok('nothing playing: leaving closes the player',pg.is_hidden('#player'))
+        pg.goto(URL+'#/collections'); pg.wait_for_timeout(300); pg.click('.shelf:last-of-type .card .open >> nth=1'); pg.wait_for_timeout(500); pg.evaluate('leave()'); pg.wait_for_timeout(300); S('10_mini')
         w=pg.locator('#screen').bounding_box(); ok('small player keeps playing, 200x200 or more',pg.evaluate("__main.s.st")==1 and w['width']>=200 and w['height']>=200 and pg.is_visible('.shelf'),w)
         k=pg.evaluate("now.v"); finish(pg); ok('small player goes on in a playlist',pg.evaluate("now.v")!=k and pg.is_visible('.shelf') and pg.evaluate("__main.s.st")==1)
         ld=pg.evaluate("__loads"); pg.click('#m-open'); pg.wait_for_timeout(300); ok('opens big again without restarting',pg.evaluate("__loads")==ld and pg.is_visible('#panel'))
         pg.keyboard.press('>'); ok('speed is remembered',pg.evaluate("db.rate")==1.25); pg.keyboard.press('k'); ok('K pauses',pg.evaluate("__main.s.st")==2); pg.keyboard.press('k'); pg.keyboard.press('<')
         pg.click('#p-share') if eng=='x' else None
-        pg.click('#p-back'); pg.wait_for_timeout(200); pg.click('#m-close'); pg.wait_for_timeout(150); ok('close stops it',pg.is_hidden('#player') and pg.evaluate("__main.s.st")==5)
+        pg.evaluate('leave()'); pg.wait_for_timeout(200); pg.click('#m-close'); pg.wait_for_timeout(150); ok('close stops it',pg.is_hidden('#player') and pg.evaluate("__main.s.st")==5)
         pg.goto(URL+'#/c/'+pg.evaluate("db.collections.find(c=>c.name=='Morning prayers').id")); pg.wait_for_timeout(300)
         # manage
         pg.click('[aria-label="Collection options"]'); pg.click('text=Change order'); pg.wait_for_timeout(300)
@@ -192,7 +192,7 @@ with sync_playwright() as p:
             for th in ('light','dark'):
                 c=b.new_context(viewport={'width':1280,'height':800},color_scheme=th,storage_state=st,service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(500); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_home.png')
                 pg.click('.hero .open') if pg.locator('.hero .open').count() else pg.wait_for_timeout(500)
-                SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_player.png'); pg.keyboard.press('t'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_theatre.png'); pg.click('#p-back'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_mini.png'); print('desk fit',pg.evaluate("[document.documentElement.scrollHeight,innerHeight]")); c.close()
+                SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_player.png'); pg.keyboard.press('t'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_theatre.png'); pg.evaluate('leave()'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_mini.png'); print('desk fit',pg.evaluate("[document.documentElement.scrollHeight,innerHeight]")); c.close()
         b.close()
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(); pg=c.new_page(); pg.goto(URL); pg.wait_for_timeout(1500); c.set_offline(True); pg.reload(); pg.wait_for_timeout(500); ok('opens without internet',pg.is_visible('text=Start with a video you love')); b.close()
@@ -257,10 +257,20 @@ with sync_playwright() as p:
     pg.evaluate("Object.assign(about0('vidFR000001'),{title:'How French Rhythm Really Works',at:Date.now()});Object.assign(about0('plA00000000'),{title:'Lesson 1',at:Date.now()});save()") # names known, so the check never waits for them
     ids=lambda k: pg.evaluate("k=>db.collections.find(c=>c.id==k).items.map(i=>i.id).join()",k)
     def dots(sel,act): pg.tap(sel); pg.wait_for_timeout(120); pg.tap('dialog >> text='+act); pg.wait_for_timeout(200)
+    for hash in ('','collections','c/a'):
+        pg.evaluate("h=>go(h)",hash); pg.evaluate('route()'); pg.wait_for_timeout(200); off=pg.evaluate("[...document.querySelectorAll('.card')].map(e=>{const i=e.querySelector(':scope>.icon').getBoundingClientRect(),g=document.createRange();g.selectNodeContents(e.querySelector('.name'));const l=g.getClientRects()[0];return Math.abs(i.top+i.height/2-l.top-l.height/2)})"); ok('three dots level with the title on '+(hash or 'Home'),off and max(off)<2.5,off)
     for hash,where in (('','Home'),('collections','Collections')):
         pg.evaluate("h=>go(h)",hash); pg.evaluate('route()'); pg.wait_for_timeout(200); S=f'[aria-label="Options for How French Rhythm Really Works"]'
         dots(S,'Remove'); gone=ids('a'); pg.tap('text=Undo'); pg.wait_for_timeout(200); ok('remove and undo on '+where,gone=='l' and ids('a')=='v,l' and pg.evaluate('location.hash')=='#/'+hash,(gone,ids('a')))
         pg.tap(S); pg.wait_for_timeout(120); pg.tap('dialog >> text=Move to'); pg.wait_for_timeout(120); pg.tap('dialog >> .act >> text=B'); pg.wait_for_timeout(200); ok('move on '+where+' keeps me there',ids('b')=='v' and pg.evaluate('location.hash')=='#/'+hash,ids('b')); pg.tap('text=Undo'); pg.wait_for_timeout(200)
+    P=lambda: ' '.join(pg.evaluate("[...document.querySelectorAll('.bar')].find(e=>e.checkVisibility()).querySelector('.where').innerText").split())
+    LEFT=pg.evaluate("[document.querySelector('.mark').getBoundingClientRect().left]"); arrows=[]
+    for h in ('collections','c/a','c/a/l','settings','add','play/a/v/vidFR000001'):
+        pg.evaluate("h=>go(h)",h); pg.wait_for_timeout(250); arrows.append(pg.evaluate("[...document.querySelectorAll('.bar')].filter(e=>e.checkVisibility()).map(e=>[e.querySelector('.mark').getBoundingClientRect().left,[...e.querySelectorAll('.mark path,.where path')].filter(x=>x.checkVisibility()&&x.getAttribute('d')==PATHS.next).length>0,[...e.querySelectorAll('path')].some(x=>x.getAttribute('d')==PATHS.back)])[0]"))
+    ok('top line: logo in one place, arrows one way, on every page',all(x==[LEFT[0],True,False] for x in arrows),(LEFT,arrows))
+    pg.evaluate("go('c/a')"); pg.wait_for_timeout(200); pg.tap('.tab.plus'); pg.wait_for_timeout(200); ok('adding from a collection: its name is in the path',P()=='A Add',P()); pg.tap('.where button'); pg.wait_for_timeout(200); ok('and tapping it steps back',pg.evaluate('location.hash')=='#/c/a')
+    pg.evaluate("go('play/a/l/plA00000000')"); pg.wait_for_timeout(500); pg.evaluate('__main.fire(1)'); pg.tap('#p-where'); pg.wait_for_timeout(200); ok('the path: the collection opens, the video keeps playing small',pg.evaluate('location.hash')=='#/c/a' and pg.evaluate('mini&&!!now'))
+    pg.evaluate('closePlayer()'); pg.evaluate("go('c/a/l')"); pg.wait_for_timeout(200); pg.tap('.where button'); pg.wait_for_timeout(200); a1=pg.evaluate('location.hash'); pg.tap('.mark'); pg.wait_for_timeout(200); ok('the path: playlist to its collection, logo to Home',a1=='#/c/a' and pg.evaluate('location.hash')=='#/',a1)
     pg.evaluate("go('')"); pg.wait_for_timeout(200); dots('[aria-label^="Options for Lesson 1"]','Mark as watched'); ok('on Home a playlist card marks only the video it shows',pg.evaluate("[!!vid('plA00000000').done,!!vid('plA00000001').done]")==[True,False])
     b.close()
 # Nothing cut, covered or past the edge: every page, six screens, the longest names.
@@ -298,6 +308,7 @@ with sync_playwright() as p:
         for name,h in (('home',''),('collections','collections'),('collection','c/a'),('one_video','c/m'),('one_word','c/u'),('empty','c/e'),('playlist','c/a/l'),('settings','settings')): at(h); look(name)
         at('c/a'); pg.click('[aria-label="Collection options"]'); look('menu'); pg.click('text=Rename'); look('rename'); pg.keyboard.press('Escape'); pg.click('[aria-label="Collection options"]'); pg.click('text=Change order'); look('order'); pg.click('text=Done')
         at('settings'); pg.evaluate("db.last={c:'a',i:'w',v:'longtitle02'};save()"); at(''); look('home_watching'); at('settings'); pg.evaluate('db.last=null;save()'); at(''); pg.wait_for_timeout(150); pg.click('.feed .card >> nth=0 >> .icon'); look('home_menu'); pg.keyboard.press('Escape')
+        at('c/a'); pg.wait_for_timeout(100); look('collection2'); at('add'); look('add_inside')
         at('add'); pg.fill('.line-in input','https://www.youtube.com/watch?v=longtitle01&list=PLABCDEFGHIJKLMNOP'); pg.wait_for_timeout(500); look('add_found'); pg.click('text=Whole playlist'); pg.wait_for_timeout(900); look('add_playlist')
         at('play/a/v/longtitle01'); pg.wait_for_timeout(300)
         for m in ('off','once','collection','count','always'):

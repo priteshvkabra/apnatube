@@ -23,16 +23,18 @@ main{--side:16px;max-width:1720px;margin:0 auto;min-height:100dvh;
 
 .bar{display:flex;align-items:center;gap:2px;min-height:56px;margin:0 -10px}
 .where{flex:1;min-width:0;padding:8px 8px 8px 0}
-.where h1,.where p:first-child{font-size:20px;line-height:1.25;font-weight:440;letter-spacing:-.014em;overflow-wrap:anywhere;text-wrap:balance}
-.where input.title{font-size:20px;height:28px;letter-spacing:-.014em}
-.mark.short+.where h1,.mark.short+.where p,.where input.title{font-weight:540} /* the logo alone: the page's name takes the lead */
+.where h1,.where button,.where input.title{font-size:20px;line-height:1.25;font-weight:500;letter-spacing:-.014em}
+.where h1,.where button{overflow-wrap:anywhere;text-wrap:balance}
+.where button{min-height:44px;margin:-8px 0;text-align:left}
+.where input.title{height:28px}
+.where:has(svg){display:flex;align-items:center;gap:4px}.where:has(svg) h1{flex:none}.where svg{width:16px;height:16px;margin-top:1px;color:var(--soft)}.where:has(svg) button{min-width:0}
 .sub.top{margin:4px 0 16px}
 .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 /* ApnaTube > page. The app's name is the strongest. On phones the logo stands for it (short) where people name the page, so their name gets the room. */
 .mark{display:flex;align-items:center;gap:8px;flex:none;min-height:44px;padding-right:7px;font-size:20px;font-weight:600;letter-spacing:-.03em}
 .mark:first-child{padding-left:10px}
-.mark.short span,.mark.short svg:last-child{display:none}
-@media(min-width:760px){.mark.short+.where h1,.mark.short+.where p{font-weight:440}.mark.short span,.mark.short svg:last-child{display:block}}
+.mark.short span{display:none}
+@media(min-width:760px){.mark.short span{display:block}}
 .mark svg{width:24px;height:21px;flex:none;fill:currentColor;stroke:none}
 .mark svg:last-child:not(:first-child){width:16px;height:16px;margin:1px -2px 0 -4px;fill:none;stroke:var(--soft)}
 .mark svg:first-child path{fill:var(--bg);stroke:var(--bg);stroke-width:26;stroke-linejoin:round}
@@ -70,7 +72,7 @@ h1{font-size:30px;line-height:1.12;font-weight:540;letter-spacing:-.022em;text-w
 .hero,.feed .card{margin:0 calc(-1*var(--side));--dots:calc(var(--side) + 36px)}
 .hero{margin-bottom:26px}
 .hero .thumb,.feed .thumb{border-radius:0}
-.card.hero>.icon,.feed .card>.icon{right:calc(var(--side) - 10px)}
+.card.hero>.icon,.feed .card>.icon{right:calc(var(--side) - 10px);top:calc(56.25cqw + 1px)}
 .hero .thumb>i,.feed .thumb>i{left:var(--side);right:var(--side);bottom:13px}
 .card.hero .cap,.feed .card .cap{display:flex;align-items:center;gap:14px;padding:12px var(--side) 0}
 .hero .name{font-size:20px;font-weight:500;letter-spacing:-.01em}
@@ -102,7 +104,7 @@ svg[data-solid]{fill:currentColor;stroke:none}
 .card .open{display:block;width:100%;text-align:left;border-radius:12px}
 .card .cap{padding:10px 0 0}
 .card{container-type:inline-size}
-.card>.icon{position:absolute;right:-10px;top:calc(56.25cqw + 1px);color:var(--soft)}.card:has(.stack)>.icon{top:calc(56.25cqw + 9px)}
+.card>.icon{position:absolute;right:-10px;top:calc(56.25cqw + 6px);color:var(--soft)} /* level with the title */
 .card:has(>.icon) .cap{padding-right:var(--dots,36px)}
 .grid{display:grid;gap:26px 18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
 @media(hover:hover){.card .open:hover img,.row .open:not(:disabled):hover img{transform:scale(1.03)}.icon:not(:disabled):hover{background:var(--fill)}}

@@ -14,8 +14,8 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Words promise something to look forward to, never a limit. "Only what you choose" and "Watch what you came for" were turned down: they work against what makes people want to watch.
 - Simple words, no em dashes. No login, no AI, nothing paid, no keys.
 - Repeat is one quiet button, one tap a step: off, once, collection, a count, always. It exists for chanting (Hanuman Chalisa 11 times, a mantra 108 times). Only full plays count, it reads "4 of 11", never 0, and it ends quietly.
-- Every page has one top line that reads as a path, ApnaTube > page (`bar()`), app name first and strongest. On phones the logo stands for the name on pages people name themselves (a collection, a playlist, the player), so their name gets the room.
-- Same relationship, same look and behaviour. Chosen is always filled with ink. A name with an arrow always opens. A card always has the three dots with the same menu. A back arrow always comes with the logo alone.
+- Every page has one top line (`bar()`), a path that always reads one way: ApnaTube > Collections, logo > Movies. The logo is always in the same corner. The steps before this page open when tapped, so there is no back arrow. On phones the logo stands for the name inside, so the collection's name gets the room.
+- Same relationship, same look and behaviour. Chosen is always filled with ink. A name with an arrow always opens. A card always has the three dots with the same menu.
 - Nothing is cut, covered or past the edge. `tests/app.py` measures every page on six screens with the longest names.
 
 ## How it is built

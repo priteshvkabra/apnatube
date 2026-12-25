@@ -105,6 +105,8 @@ const PATHS = {
   save: 'M12 4v11M7.500 11L12 15.500 16.500 11M5 20h14', load: 'M12 16V5M7.500 9L12 4.500 16.500 9M5 20h14', sort: 'M8 5v14M4.500 8.500L8 5l3.500 3.500M16 19V5M12.500 15.500L16 19l3.500-3.500',
   share: 'M12 15V4M8 7.500L12 3.500l4 4M6 11H5v9h14v-9h-1', wide: 'M3 6h18v12H3zM7 12H5.500M7 12l-1.500-1.500M7 12l-1.500 1.500M17 12h1.500M17 12l1.500-1.500M17 12l1.500 1.500', close: 'M6 6l12 12M18 6L6 18',
   home: 'M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z', shelves: 'M7 4h10M5 8h14M3.500 12h17v8h-17z',
+  light: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M5.600 18.400l1.100-1.100M17.300 6.700l1.100-1.100', dark: 'M20 14.500A8.500 8.500 0 119.500 4 6.500 6.500 0 0020 14.500z',
+  system: 'M12 3.500a8.500 8.500 0 100 17 8.500 8.500 0 000-17zM12 3.500v17M13.500 4.500v15M15 5v14M16.500 6v12M18 7.500v9M19.300 9.500v5',
   gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4', play: 'M8 5.500v13l11-6.500z', undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 015 5v1'
 };
 function icon(name) {
@@ -233,10 +235,10 @@ function draw() {
 addEventListener('hashchange', () => { if (location.hash !== drawn) route(); renew(); });
 // Draws the page within the tap, not a moment later: an iPhone opens its keyboard only for a box selected during the tap itself.
 const go = p => { const to = '#/' + p, t = $('toast'); if (!t.classList.contains('acts')) t.classList.remove('show'); if (location.hash !== to) { location.hash = to; route(); } };
-// One top line for every page, read as a path: ApnaTube > this page. The page's name is never cut, it wraps.
+// One top line for every page, a path that always reads one way: ApnaTube > Movies. Every step before this page opens when tapped,
+// so there is no separate back arrow. The page's name is never cut, it wraps.
 const brand = short => h('button', { class: 'mark' + (short ? ' short' : ''), 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube'), icon('next'));
-const bar = (backTo, place, ...right) => h('header', { class: 'bar' },
-  backTo != null && h('button', { class: 'icon', 'aria-label': 'Back', onclick: () => go(backTo) }, icon('back')), brand(true), h('div', { class: 'where' }, place), ...right);
+const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right);
 const part = id => { const v = vid(id); return v.done ? 100 : v.d ? Math.min(100, v.t / v.d * 100) : 0; };
 // The app is black and white so the pictures, in full colour, do the talking.
 function smaller(img, id) { if (!img.dataset.again) { img.dataset.again = 1; img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } }
@@ -377,7 +379,7 @@ function drawCollection(C, sorting) {
   const t = tally(C), sum = !t.all ? '' : t.seen === t.all ? 'All watched' : t.seen ? `${t.seen} of ${t.all} watched` : plural(t.all, 'video');
   $('tabs').hidden = !!sorting;
   view.replaceChildren(
-    bar(sorting ? null : 'collections', h('h1', { id: 'title' }, C.name),
+    bar(h('h1', { id: 'title' }, C.name), null,
       sorting ? h('button', { class: 'text', onclick: () => drawCollection(C) }, 'Done') : h('button', { class: 'icon', 'aria-label': 'Collection options', onclick: e => collectionMenu(C, e.currentTarget) }, icon('more'))),
     (sorting || sum) && h('p', { class: 'sub top' }, sorting ? 'Drag to change the order' : sum),
     !C.items.length ? h('div', { class: 'blank' }, h('b', null, 'Nothing here yet'), h('p', null, 'Add a video or a whole playlist.'), h('button', { class: 'btn', onclick: () => addTo(C.id) }, 'Add a link'))
@@ -413,7 +415,7 @@ function drawPlaylist(C, it) {
   const seen = it.ids.filter(i => vid(i).done).length;
   const at = it.ids.find(i => i === db.at[it.id]) || it.ids[0];
   view.replaceChildren(
-    bar('c/' + C.id, h('p', null, C.name)),
+    bar(C.name, 'c/' + C.id),
     h('div', { class: 'head' }, h('h1', { id: 'title' }, it.title), h('p', { class: 'sub' }, [it.by, seen ? `${seen} of ${it.ids.length} watched` : plural(it.ids.length, 'video')].filter(Boolean).join(' \u00b7 ')),
       h('div', { class: 'begin' }, h('button', { class: 'btn', onclick: () => go(`play/${C.id}/${it.id}/${at}`) }, icon('play'), db.at[it.id] ? 'Continue' : 'Start'),
         h('button', { class: 'icon', 'aria-label': 'Playlist options', onclick: e => itemMenu(C, it, e.currentTarget) }, icon('more')))),
@@ -544,7 +546,7 @@ function drawAdd() {
     }
   }
   let wait; input.addEventListener('input', () => { clearTimeout(wait); whole = false; sideText(); wait = setTimeout(check, 200); });
-  view.replaceChildren(bar(from, h('h1', null, 'Add')), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), found));
+  view.replaceChildren(bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, 'Add')].flat()), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), found));
   into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); scrollTo(0, 0); input.focus({ preventScroll: true }); }
 }
 // Paste a link anywhere and it is ready to save.
@@ -566,9 +568,9 @@ function drawSettings() {
       toast('Library restored', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); route(); }); go('');
     } catch { toast('That is not an ApnaTube backup'); }
   } });
-  view.replaceChildren(bar(from, h('h1', null, 'Settings')), h('div', { class: 'page' },
+  view.replaceChildren(bar(h('h1', null, 'Settings')), h('div', { class: 'page' },
     h('div', { class: 'lines' },
-      row('Appearance', h('span', { class: 'val' }, cur[0].toUpperCase() + cur.slice(1)), theme),
+      row('Appearance', [h('span', { class: 'val' }, cur[0].toUpperCase() + cur.slice(1)), icon(cur)], theme),
       row('Autoplay', h('i', { class: 'switch' }), () => { db.manual = !db.manual; save(); drawSettings(); }, { role: 'switch', 'aria-checked': String(!db.manual) }),
       row('Save a backup', icon('save'), async () => {
         // Phones, and iPhone Home Screen apps most of all, handle a shared file better than a download.
@@ -590,8 +592,9 @@ function validBackup(d) {
 /* ---------- watching ---------- */
 let spent = 0, now = null, mini = false, playing = false, yt = null, ytOK = false, ticker = null, prev = 0, wall = 0, heard = 0, lastSave = 0;
 const pv = $('player');
-$('p-back').append(icon('back')); $('p-prev').append(icon('back')); $('p-next').append(icon('next'));
-$('p-back').after(brand(true)); $('p-back').onclick = () => go(from); // back to wherever I came from
+$('p-prev').append(icon('back')); $('p-next').append(icon('next'));
+$('p-top').prepend(brand(true)); $('p-where').onclick = () => go('c/' + now.C.id);
+const leave = () => go(from); // back to wherever I came from
 $('p-share').append(icon('share')); $('p-wide').append(icon('wide')); $('m-close').append(icon('close'));
 $('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = closePlayer; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);
 $('p-prev').onclick = () => slide(-1); $('p-next').onclick = () => slide(1);
@@ -750,15 +753,15 @@ function ended() {
     r.heard = 0; if (full) r.k++;
     if (r.k < r.n) return replay();
     v.done = true; v.p = (v.p || 0) + 1; save(); drawRepeat(); // the count is complete: stop quietly, never jump to another video
-    return endCard(`${r.k} of ${r.n} complete`, h('button', { class: 'btn quiet', onclick: again }, 'Start again'), h('button', { class: 'btn', onclick: $('p-back').onclick }, 'Finish'));
+    return endCard(`${r.k} of ${r.n} complete`, h('button', { class: 'btn quiet', onclick: again }, 'Start again'), h('button', { class: 'btn', onclick: leave }, 'Finish'));
   }
   v.done = true; v.p = (v.p || 0) + 1; save();
   if (within(1)) return onward(); // a playlist flows on by itself
   if (m === 'all') return round(replay);
   if (!db.manual && beside(1) && !mini) return slide(1); // on to my next pick, and it always ends with the collection
   const n = beside(1), left = tally(now.C);
-  if (n) return endCard(n.type === 'playlist' ? n.title : titleOf(n.yt), h('button', { class: 'btn quiet', onclick: () => $('p-back').click() }, 'Done for now'), h('button', { class: 'btn', onclick: () => slide(1) }, 'Play next')), now && $('endcard').prepend(h('p', { class: 'sub' }, 'Up next'));
-  endCard(left.seen === left.all ? `You finished ${now.C.name}` : `End of ${now.C.name}`, h('button', { class: 'btn quiet', onclick: again }, 'Play again'), h('button', { class: 'btn', onclick: () => $('p-back').click() }, 'Done'));
+  if (n) return endCard(n.type === 'playlist' ? n.title : titleOf(n.yt), h('button', { class: 'btn quiet', onclick: leave }, 'Done for now'), h('button', { class: 'btn', onclick: () => slide(1) }, 'Play next')), now && $('endcard').prepend(h('p', { class: 'sub' }, 'Up next'));
+  endCard(left.seen === left.all ? `You finished ${now.C.name}` : `End of ${now.C.name}`, h('button', { class: 'btn quiet', onclick: again }, 'Play again'), h('button', { class: 'btn', onclick: leave }, 'Done'));
 }
 function again() { const v = vid(now.v); if (v.rep) { v.rep.k = 0; v.rep.heard = 0; } v.t = 0; $('endcard').hidden = true; $('screen').hidden = false; drawRepeat(); start(); }
 function endCard(title, ...buttons) { if (mini) { closePlayer(); return route(); } if (ytOK) yt.stopVideo(); playing = false; $('screen').hidden = true; $('endcard').hidden = false; $('endcard').replaceChildren(h('b', null, title), h('div', null, buttons)); }
@@ -774,7 +777,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { kee
 document.addEventListener('keydown', e => {
   if (!now || mini || sheet.open || e.target.closest('input') || e.altKey || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase(), on = ytOK && $('endcard').hidden;
-  if (k === 'arrowright') slide(1); else if (k === 'arrowleft') slide(-1); else if (k === 'escape' && !document.fullscreenElement) $('p-back').click();
+  if (k === 'arrowright') slide(1); else if (k === 'arrowleft') slide(-1); else if (k === 'escape' && !document.fullscreenElement) leave();
   else if (k === 't') wide();
   else if (!on) return;
   else if (k === 'k' || (k === ' ' && !e.target.closest('button'))) playing ? yt.pauseVideo() : yt.playVideo();
