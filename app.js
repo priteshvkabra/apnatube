@@ -121,6 +121,8 @@ function logo() {
     .forEach(([t, a]) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); s.append(e); });
   return s;
 }
+// Every sentence starts on its own line, so a line never ends with the first word of the next one.
+const lines = t => t.split('. ').map((s, i, all) => h('span', { class: 'one' }, i < all.length - 1 ? s + '.' : s));
 let toastTimer;
 function toast(text, undo) {
   const e = $('toast'); e.replaceChildren(text, undo ? h('button', { onclick: () => { e.classList.remove('show'); undo(); } }, 'Undo') : '');
@@ -334,7 +336,7 @@ function drawHome() {
     hero ? feedCard(list[0], true) : '',
     gradually(h('div', { class: 'grid feed' }), list.slice(hero ? 1 : 0), x => feedCard(x)),
     any ? h('div', { class: 'end' }, h('p', null, 'You\u2019re all caught up.'), h('button', { onclick: () => addTo(only && only.id) }, 'Add something new you love'))
-      : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, 'Paste its link. Your best of YouTube starts here.'), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, 'On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.')));
+      : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, lines('Paste its link. Your best of YouTube starts here.')), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, lines('On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.'))));
 }
 function drawShelves() {
   view.replaceChildren(
@@ -450,7 +452,7 @@ const pick = (ic, text, fn) => act(ic, text, () => { closeSheet(); fn(); });
 const goes = n => !n ? 'It is empty.' : n === 1 ? 'Its 1 video goes with it. It stays on YouTube.' : `Its ${n} videos go with it. They stay on YouTube.`;
 function askDelete(by, title, question, what, fn) {
   const stop = h('button', { class: 'btn quiet', onclick: closeSheet }, 'Cancel');
-  menu(by, title, h('p', { class: 'ask' }, question), h('p', { class: 'sub' }, what),
+  menu(by, title, h('p', { class: 'ask' }, question), h('p', { class: 'sub' }, lines(what)),
     h('div', { class: 'pair' }, stop, h('button', { class: 'btn', onclick: () => { closeSheet(); fn(); } }, 'Delete')));
   stop.focus();
 }
@@ -545,7 +547,7 @@ function drawAdd() {
     if (!C) { C = { id: uid(), name, items: [] }; db.collections.unshift(C); save(); order.unshift(C); }
     chosen = C; if (ready) return store(C); drawWhere(); input.focus();
   }
-  const say = t => found.replaceChildren(h('p', { class: 'note' }, t));
+  const say = t => found.replaceChildren(h('p', { class: 'note' }, lines(t)));
   const out = (text, url) => h('a', { class: 'out', href: url, target: '_blank', rel: 'noopener' }, text);
   const how = () => found.replaceChildren(h('p', { class: 'note' }, 'In YouTube, tap Share, then Copy link.'), out('Open YouTube', 'https://www.youtube.com/'));
   const store = to => {
@@ -624,7 +626,7 @@ function drawSettings() {
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }),
       row('Restore a backup', icon('load'), () => file.click()),
       row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Settings', 'Delete everything?', 'Your collections, history and settings on this device. If you may want them later, save a backup first.', deleteAll)), file),
-    h('p', { class: 'note' }, 'Your library stays on this device. A backup moves it to another one. We count visits, never what you watch.'), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, 'Safari can clear a library after a week without a visit. The Home Screen app keeps it.')));
+    h('p', { class: 'note' }, lines('Your library stays on this device. A backup moves it to another one. We count visits, never what you watch.')), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
 }
 const TAG = /^[\w-]+$/, isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function validBackup(d) {

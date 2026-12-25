@@ -331,6 +331,15 @@ with sync_playwright() as p:
             fits=v[1]>=0 and v[3]<=hh+1 and v[0]>=0 and v[2]<=w; big=(v[3]-v[1]>=hh-1) or (v[2]-v[0]>=w-121); ok(f'sideways {eng} {w}x{hh}: all of the video, as large as it goes, logo and settings beside it',fits and big and m[2]<=v[0] and B('#p-top .gear')[0]>=v[2] and B('#p-top .gear')[2]<=w,(v,m,B('#p-top .gear')))
             hit=pg.evaluate("([l,t,r,b])=>[[.5,.5],[.02,.05],[.98,.05],[.02,.95],[.98,.95]].every(([x,y])=>document.elementFromPoint(l+(r-l)*x,t+(b-t)*y).tagName=='IFRAME')",v); ok('every part of the player can be touched',hit and pg.evaluate("[...document.querySelectorAll('*')].every(e=>getComputedStyle(e).pointerEvents!='none'||!e.contains(document.querySelector('#screen iframe')))")); ok('no errors',not errs,errs); c.close()
         b.close()
+# Every sentence starts on its own line.
+with sync_playwright() as p:
+    b=p.webkit.launch(); bad=[]
+    for w in (320,390,430,768,1400):
+        c=b.new_context(viewport={'width':w,'height':760},service_workers='block',user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.wait_for_timeout(200)
+        for page in ('','settings','add','collections'):
+            pg.evaluate("h=>go(h)",page); pg.wait_for_timeout(100); bad+=[[w,page,x] for x in pg.evaluate("[...document.querySelectorAll('#view p')].filter(e=>e.checkVisibility()&&[...e.querySelectorAll('.one'),e].some(x=>(x.className==='one'||!x.querySelector('.one'))&&/\\. [A-Z]/.test(x.textContent))).map(e=>e.textContent)")]
+        c.close()
+    ok('every sentence starts on its own line',not bad,bad); b.close()
 # Nothing cut, covered or past the edge: every page, six screens, the longest names.
 AUDIT="""()=>{const bad=[],W=innerWidth,vis=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return e.checkVisibility()&&s.opacity!=='0'&&r.width>0&&r.height>0},tag=e=>e.tagName.toLowerCase()+(typeof e.className=='string'&&e.className?'.'+e.className.trim().split(/\\\\s+/)[0]:'')+(e.id?'#'+e.id:'')+' "'+(e.textContent||e.placeholder||e.getAttribute('aria-label')||'').trim().slice(0,24)+'"';
 const dlg=document.querySelector('dialog[open]'),roots=dlg?[dlg]:[...document.querySelectorAll('main:not([hidden]),#tabs')],side='.rail,.filter',box=[];

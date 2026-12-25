@@ -43,7 +43,7 @@ main{--side:16px;max-width:1720px;margin:0 auto;min-height:100dvh;
 .icon:disabled{opacity:.2;cursor:default}
 .text{min-height:44px;padding:0 12px;font-weight:500}
 h1{font-size:30px;line-height:1.12;font-weight:540;letter-spacing:-.022em;text-wrap:balance;overflow-wrap:anywhere}
-.sub{color:var(--soft);font-size:15px;margin-top:5px}
+.sub{color:var(--soft);font-size:15px;margin-top:5px}.one{display:block;text-wrap:balance}
 .head{padding:8px 0 24px}
 .begin{display:flex;align-items:center;justify-content:space-between;margin:18px -10px 0 0}
 
