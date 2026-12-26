@@ -23,6 +23,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - A phone on its side: the video fills the screen with the logo and settings beside it. No lock and no brightness slider, though he wants both: YouTube forbids blocking any part of its player or changing its picture, and no website can change a phone's brightness. A lock was live for a short time and taken out for that.
 - Nothing on screen that he has to ask about. A weekly watching time was taken out for that, and nothing counts minutes.
 - The + is the one place to add: a link or a new collection. The owner always decides where a link goes, with the same buttons as the filter on Home. Chosen first: the collection they came from, then the one they added to last.
+- "Play next video by itself" (`db.manual`) is one setting for the whole app, on purpose, not one per collection: a playlist always flows, and Repeat already stops a chant quietly. He had to ask what "Autoplay" meant, so that word is gone.
 - Settings has "Delete everything", for a fresh start on this device.
 - Nothing is cut, covered or past the edge. `tests/app.py` measures every page on six screens with the longest names.
 

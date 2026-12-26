@@ -634,7 +634,7 @@ function drawSettings() {
   view.replaceChildren(bar(h('h1', null, me ? 'Account' : 'Settings')), h('div', { class: 'page' }, mineFirst(row),
     h('div', { class: 'lines' },
       row('Appearance', [h('span', { class: 'val' }, cur[0].toUpperCase() + cur.slice(1)), icon(cur)], theme),
-      row('Autoplay', h('i', { class: 'switch' }), () => { db.manual = !db.manual; save(); drawSettings(); }, { role: 'switch', 'aria-checked': String(!db.manual) }),
+      row('Play next video by itself', h('i', { class: 'switch' }), () => { db.manual = !db.manual; save(); drawSettings(); }, { role: 'switch', 'aria-checked': String(!db.manual) }),
       row('Save a backup', icon('save'), async () => {
         // Phones, and iPhone Home Screen apps most of all, handle a shared file better than a download.
         const f = new File([JSON.stringify(db)], 'apnatube-backup.json', { type: 'application/json' });
