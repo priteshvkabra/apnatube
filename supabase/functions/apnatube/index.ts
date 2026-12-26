@@ -42,6 +42,17 @@ function passcode(v: unknown, who: string) {
 const SIGNS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CODE = /^[A-HJ-NP-Z2-9]{12}$/;
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => SIGNS[b % 32]).join('');
 const readCode = (v: unknown) => { const s = String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return CODE.test(s) ? s : null; };
+// Kept encrypted, so a device that is logged in can show it again. Bound to its account: moved to another one, it does not open.
+const bytes = (s: string) => new TextEncoder().encode(s), box = async () => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', bytes('apnatube access code ' + KEY)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function seal(code: string, id: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bytes(id) }, await box(), bytes(code)));
+  return btoa(String.fromCharCode(...iv, ...c));
+}
+async function unseal(s: string | null, id: string) {
+  try { const b = Uint8Array.from(atob(s!), (c) => c.charCodeAt(0)); return readCode(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: bytes(id) }, await box(), b.slice(12)))); } catch { return null; }
+}
+// The one before still works for 7 days. used: the code that was just typed on 'Forgot passcode?'.
+async function setCode(id: string, used?: string) { const code = newCode(); await db('code_set', { id, code: await hash(code), sealed: await seal(code, id), ...(used ? { used: await hash(used) } : {}) }); return code; }
 async function open(login: string, pass: string) {
   const r = await call('/auth/v1/token?grant_type=password', 'POST', { email: login, password: pass });
   if (r.ok) return { access: r.j.access_token, refresh: r.j.refresh_token, until: r.j.expires_at };
@@ -69,7 +80,7 @@ Deno.serve(async (req) => {
       const login = crypto.randomUUID() + '@apnatube.invalid', code = newCode();
       const made = await call('/auth/v1/admin/users', 'POST', { email: login, password: pass, email_confirm: true, app_metadata: { app: 'apnatube' } });
       if (!made.ok) throw new Stop(made.status === 422 ? 'easy' : 'busy', made.status === 422 ? 400 : 503);
-      try { await db('make', { id: made.j.id, username: who, login, code: await hash(code) }); } catch (e) { await call('/auth/v1/admin/users/' + made.j.id, 'DELETE'); throw e; }
+      try { await db('make', { id: made.j.id, username: who, login, code: await hash(code), sealed: await seal(code, made.j.id) }); } catch (e) { await call('/auth/v1/admin/users/' + made.j.id, 'DELETE'); throw e; }
       return reply(200, { username: who, code, session: await open(login, pass) });
     }
     if (p.do === 'in') {
@@ -94,19 +105,26 @@ Deno.serve(async (req) => {
       let who = ''; try { who = username(p.username); } catch { throw new Stop('wrong code', 401); } const pass = passcode(p.passcode, who), code = readCode(p.code);
       await limit(['reset:' + ip, 20, HOUR]);
       if (!code || !await db('code_right', { username: who, code: await hash(code) })) throw new Stop('wrong code', 401);
-      const f = await db('find', { username: who }), next = newCode(); await setPass(f.id, pass); await db('code_set', { id: f.id, code: await hash(next) });
+      const f = await db('find', { username: who }); await setPass(f.id, pass); const next = await setCode(f.id, code);
       const s = await open(f.login, pass); if (s) await others(s.access);
       await db('clear', { keys: ['in:' + who, `in:${who}:${ip}`] }); return reply(200, { username: who, code: next, session: s });
     }
-    // Someone holding an unlocked phone gets no further without the passcode.
-    if (['passcode', 'code', 'delete'].includes(p.do)) {
-      const me = await signedIn(req), pass = p.do === 'passcode' ? passcode(p.passcode, me.username) : '';
-      await limit(['old:' + me.id, 10, 900], ['old-day:' + me.id, 40, DAY]);
-      const old = await open(me.login, String(p.old ?? '').slice(0, 200) || '-'); if (!old) throw new Stop('wrong', 401);
-      await db('clear', { keys: ['old:' + me.id, 'old-day:' + me.id] });
-      if (p.do === 'delete') { const r = await call('/auth/v1/admin/users/' + me.id, 'DELETE'); if (!r.ok) throw new Stop('busy', 503); return reply(200, { ok: true }); }
-      if (p.do === 'code') { await call('/auth/v1/logout?scope=local', 'POST', undefined, old.access); const code = newCode(); await db('code_set', { id: me.id, code: await hash(code) }); return reply(200, { code }); }
-      await setPass(me.id, pass); const s = await open(me.login, pass); if (s) await others(s.access); return reply(200, { username: me.username, session: s });
+    // A device that is logged in is the proof. Asking for the old passcode here left people who forgot it with no way out.
+    // The access code stays the same, so the picture someone saved once keeps working. A new one only when asked for, or for an account from before codes were kept.
+    if (p.do === 'code') {
+      const me = await signedIn(req); await limit(['code:' + me.id, 60, HOUR]); const same = p.fresh === true ? null : await unseal(await db('code_get', { id: me.id }), me.id);
+      if (same) return reply(200, { code: same }); await limit(['code-new:' + me.id, 10, DAY]); return reply(200, { code: await setCode(me.id), renewed: true });
+    }
+    if (p.do === 'passcode') {
+      const me = await signedIn(req), pass = passcode(p.passcode, me.username); await limit(['set:' + me.id, 20, DAY]);
+      await setPass(me.id, pass); const s = await open(me.login, pass); if (s) await others(s.access);
+      await db('clear', { keys: ['in:' + me.username, `in:${me.username}:${ip}`] }); return reply(200, { username: me.username, session: s });
+    }
+    // Deleting cannot be undone, so this one asks.
+    if (p.do === 'delete') {
+      const me = await signedIn(req); await limit(['old:' + me.id, 10, 900], ['old-day:' + me.id, 40, DAY]);
+      if (!await open(me.login, String(p.old ?? '').slice(0, 200) || '-')) throw new Stop('wrong', 401);
+      const r = await call('/auth/v1/admin/users/' + me.id, 'DELETE'); if (!r.ok) throw new Stop('busy', 503); return reply(200, { ok: true });
     }
     if (p.do === 'report') {
       const who = username(p.username); await limit(['report:' + ip, 5, DAY], ['report-all', 500, DAY]); await db('report', { username: who, note: String(p.note ?? '').slice(0, 300) }); return reply(200, { ok: true });

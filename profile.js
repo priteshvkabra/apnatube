@@ -27,7 +27,7 @@ const pass = () => alone1(ME, async () => {
 const ask = async (what, body, signed) => send('/functions/v1/apnatube', Object.assign({ do: what }, body), signed && await pass());
 const call = async (name, body) => { try { return await send('/rest/v1/rpc/apnatube_' + name, body, await pass()); } catch (e) { if (e.status === 401 || e.status === 403) { signedOut(); throw new Trouble('signed out'); } throw e; } };
 function signedOut() { // the passcode was changed on another device. The library stays here.
-  if (!me) return; me = null; keepMe(); toast('Log in again to keep this device up to date'); if (inSettings(location.hash)) route();
+  if (!me) return; me = null; keepMe(); toast('Your passcode was changed. Log in again'); if (inSettings(location.hash)) route();
 }
 
 /* ---------- one library on every device ---------- */
@@ -62,11 +62,7 @@ async function exchange() {
 // First time on this device: what is here and what is in the profile come together. Someone else's library is never mixed in.
 async function begin(r) {
   let of = null; try { of = localStorage.getItem(OF); } catch {} if (of && of !== r.username) { db = blank(); learnState(); }
-  const here1 = new Set(db.collections.map(c => c.id));
   db.gone = {}; try { localStorage.removeItem(BASE); } catch {} signIn(r); keepMe(); store0(); await sync();
-  // The same name on both sides is one collection, not two.
-  let joined = false; for (const c of db.collections.filter(c => here1.has(c.id))) { const t = db.collections.find(x => x !== c && !here1.has(x.id) && x.name.trim().toLowerCase() === c.name.trim().toLowerCase()); if (!t) continue; for (const i of c.items) if (!holds(t, i)) t.items.push(i); db.collections = db.collections.filter(x => x !== c); joined = true; }
-  if (joined) { save(); await sync(); }
 }
 function store0() { try { const raw = JSON.stringify(db); localStorage.setItem(KEY, raw); lastRaw = raw; } catch {} if (wideScreen.matches) drawMine(); }
 
@@ -129,20 +125,18 @@ const flip = (o, key, id) => { o[key] = !o[key]; if (!o[key]) delete o[key]; sav
 const turn1 = (name, on, fn) => h('button', { class: 'line', role: 'switch', 'aria-checked': String(on), onclick: fn }, h('span', { class: 'grow' }, name), h('i', { class: 'switch' }));
 function drawProfile(sub, id) {
   const name = draft.username, first = path => { queueMicrotask(() => { location.replace('#/' + path); route(); }); };
-  if (sub === 'code' && me && me.code) return drawCode();
+  if (sub === 'code' && me) return drawCode();
   if (!me) {
     if (sub === 'in') return step('Welcome back', 'Your collections are waiting.', form([nameField({ value: name }), oldField('Passcode', 'passcode', link('Forgot passcode?', 'profile/reset', 'more help'))], 'Log in', async v => { draft.username = v.username; await begin(await ask('in', v)); toast('Logged in'); go(''); }, link('Sign up instead', 'profile')));
     // Forgot passcode: who, then the code, then the new passcode. Each one is checked before the next is asked.
     if (sub === 'reset') return step('Find your account', 'Start with your username.', form([nameField({ value: name })], 'Next', async v => { await ask('who', v); draft = { username: v.username, code: '' }; go('profile/reset-code'); }));
-    if (sub === 'reset-code') return !name ? first('profile/reset') : step('Enter your access code', 'It is in the picture you saved at sign up.', form([nameField({ value: name, change: 'profile/reset' }), codeField], 'Next', async v => { await ask('check', v); draft.code = v.code; go('profile/reset-new'); }));
-    if (sub === 'reset-new') return !draft.code ? first('profile/reset') : step('Choose a new passcode', RULE, form([nameField({ value: name, change: 'profile/reset' }), newField('New passcode')], 'Save passcode', async v => { const r = await ask('reset', { username: name, code: draft.code, passcode: v.passcode }); draft = { username: name, code: '' }; await begin(r); go('profile/code'); }));
+    if (sub === 'reset-code') return !name ? first('profile/reset') : step('Enter your access code', 'It is in the picture you saved.', form([nameField({ value: name, change: 'profile/reset' }), Object.assign({ help: h('p', { class: 'aid' }, lines('No picture? Open Account on a device where you are logged in, then Manage account.')) }, codeField)], 'Next', async v => { await ask('check', v); draft.code = v.code; go('profile/reset-new'); }));
+    if (sub === 'reset-new') return !draft.code ? first('profile/reset') : step('Choose a new passcode', RULE, form([nameField({ value: name, change: 'profile/reset' }), newField('New passcode')], 'Save passcode', async v => { const r = await ask('reset', { username: name, code: draft.code, passcode: v.passcode }); draft = { username: name, code: '' }; await begin(r); me.renewed = true; keepMe(); go('profile/code'); }));
     if (sub === 'choose') return !name ? first('profile') : step('Choose a passcode', RULE, form([nameField({ value: name, change: 'profile' }), newField('Passcode')], 'Sign up', async v => { try { await begin(await ask('make', v)); } catch (x) { if (x.code !== 'taken') throw x; toast(WORDS.taken); return go('profile'); } go('profile/code'); }));
     return step('Choose a username', 'Use letters, numbers and underscores.', form([nameField({ value: name, fine: v => SITE.slice(8) + v })], 'Next', async v => { await ask('free', v); draft = { username: v.username, code: '' }; go('profile/choose'); }, link('Log in instead', 'profile/in'), fresh() && skipIt()));
   }
-  if (sub === 'passcode') return step('Choose a new passcode', RULE, form([oldField('Your passcode now'), newField('New passcode')], 'Save passcode', async v => { const r = await ask('passcode', v, true), keep = me; signIn(r); me.version = keep.version; me.code = keep.code; keepMe(); toast('New passcode saved'); go('settings'); }));
-  // The code itself is kept nowhere: not here once saved, and only scrambled on the server. So asking for the picture again makes a new code.
-  if (sub === 'new-code') return step('Get your access code', 'A new picture replaces the old one.', form([oldField('Your passcode')], 'Get access code', async v => { const r = await ask('code', v, true); me.code = r.code; keepMe(); go('profile/code'); }));
-  if (sub === 'delete') return step('Delete your account', 'Your page goes too. Your collections stay.', form([oldField('Your passcode')], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
+  if (sub === 'passcode') return step('Choose a new passcode', RULE, form([newField('New passcode')], 'Save passcode', async v => { const r = await ask('passcode', v, true), keep = me; signIn(r); me.version = keep.version; me.code = keep.code; me.renewed = keep.renewed; keepMe(); toast('New passcode saved. Your access code stays the same'); go('settings'); })); // the device in my hand is logged in, and that is the proof
+  if (sub === 'delete') return step('Delete your account', 'Your page goes too. Your collections stay.', form([oldField('Your passcode', '', link('Forgot passcode?', 'profile/passcode', 'more help'))], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
   const page = (bar1, ...kids) => view.replaceChildren(bar1, h('div', { class: 'page' }, ...kids)), S = up(me ? 'Account' : 'Settings', 'settings');
   const full = db.collections.filter(c => c.items.length), any = full.some(seenOf), C = sub === 'page' && id && full.find(c => c.id === id);
   if (C) return page(top1(C.name, up('My page', 'profile/page')), h('div', { class: 'lines' }, turn1('Show on my page', !!C.pub, () => flip(C, 'pub', id))),
@@ -151,7 +145,7 @@ function drawProfile(sub, id) {
     h('div', { class: 'lines' }, full.map(c => h('div', { class: 'line two' }, h('button', { class: 'grow', onclick: () => go('profile/page/' + c.id) }, h('span', null, c.name, icon('next')), h('span', { class: 'sub' }, shows(c))),
       h('button', { class: 'tap', role: 'switch', 'aria-checked': String(!!c.pub), 'aria-label': 'Show ' + c.name, onclick: () => flip(c, 'pub') }, h('i', { class: 'switch' }))))),
     any && [h('p', { class: 'note url' }, SITE.slice(8) + me.username), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go('@' + me.username); } }, icon('out'), 'Open'), h('button', { class: 'btn', onclick: () => sharePage(me.username) }, icon('share'), 'Share'))]);
-  if (sub === 'access') return page(top1('Manage account', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('Access code', icon('next'), () => go(me.code ? 'profile/code' : 'profile/new-code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
+  if (sub === 'access') return page(top1('Manage account', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('Access code', icon('next'), () => go('profile/code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
   drawSettings();
 }
 const mineRow = (name, value, fn, more) => h('button', Object.assign({ class: 'line', onclick: fn }, more), h('span', { class: 'grow' }, name), value);
@@ -183,12 +177,18 @@ async function picture(name, code) {
   text('ApnaTube', 194, 119, 60, 600, '#F5F5F5'); text('Username', 96, 226, 44, 400, '#B5B5B5'); text(name, 96, 304, 72, 500, '#F5F5F5'); text('Access code', 96, 388, 44, 400, '#B5B5B5'); text(spaced(code), 96, 466, 72, 500, '#F5F5F5');
   text('Forgot passcode? Use access code to reset', 96, 560, 44, 400, '#B5B5B5'); text(SITE.slice(0, -2), 96, 622, 48, 500, '#F5F5F5'); return c;
 }
+const newOne = (code, mine) => { if (!me) return; me.code = code; me.renewed = true; keepMe(); if (mine === turn) route(); };
 async function drawCode() {
   const mine = turn, name = me.username, spot = h('div', { class: 'spot' }), apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const saved = h('button', { class: 'btn' }, icon('save'), 'Save'), give = h('button', { class: 'btn quiet' }, icon('share'), 'Share');
-  const kept = () => { if (me) { me.code = null; keepMe(); } }; // once it is safe, the code leaves this device
-  step('Save your access code', 'It helps if you forget your passcode.', h('div', { class: 'room' }, spot), h('div', { class: 'pair' }, give, saved), h('button', { type: 'button', class: 'more', onclick: closeSettings }, 'Continue'));
-  const c = await picture(name, me.code); if (mine !== turn) return; spot.replaceChildren(c); const blob = await new Promise(ok => c.toBlob(ok, 'image/png')), f = new File([blob], `ApnaTube access code ${name}.png`, { type: 'image/png' }), can = !!(navigator.canShare && navigator.canShare({ files: [f] }));
+  const kept = () => { if (me && me.code) { me.code = null; delete me.renewed; keepMe(); } }; // once it is saved, the code leaves this device
+  // Three moments, three things to know: the first one, a new one in place of it, and looking at it again.
+  const words = !me.code ? ['Your access code', 'It helps if you forget your passcode.'] : me.renewed ? ['Save your new access code', 'It replaces the one you had.'] : ['Save your access code', 'It helps if you forget your passcode.'];
+  step(...words, h('div', { class: 'room' }, spot), h('div', { class: 'pair' }, give, saved), me.code ? h('button', { type: 'button', class: 'more', onclick: closeSettings }, 'Continue')
+    : h('button', { type: 'button', class: 'more', onclick: async e => { e.currentTarget.disabled = true; try { newOne((await ask('code', { fresh: true }, true)).code, mine); } catch (x) { if (mine === turn) { toast(say1(x)); route(); } } } }, 'Get a new access code')); // for when someone else saw the picture
+  // Saved before: the server gives the same code again, to a device that is logged in.
+  give.disabled = saved.disabled = true; let code = me.code; if (!code) try { const r = await ask('code', {}, true); if (r.renewed) return newOne(r.code, mine); code = r.code; } catch (e) { if (mine === turn) { toast(say1(e)); go('profile/access'); } return; }
+  const c = await picture(name, code); if (mine !== turn) return; give.disabled = saved.disabled = false; spot.replaceChildren(c); const blob = await new Promise(ok => c.toBlob(ok, 'image/png')), f = new File([blob], `ApnaTube access code ${name}.png`, { type: 'image/png' }), can = !!(navigator.canShare && navigator.canShare({ files: [f] }));
   const down = () => { download(f); kept(); toast('Picture saved'); };
   // Where a browser has no share menu, the picture is copied, ready to paste in a chat. An iPhone saves to Photos from its own menu.
   const copy = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); kept(); toast('Picture copied'); } catch { down(); } };
@@ -207,27 +207,23 @@ async function reopen(id) {
   const name = id.slice(1).split('.')[0], at = location.hash; view.replaceChildren(bar(h('h1', null, name))); pv.hidden = true; view.hidden = false;
   try { const d = await fetchPage(name); if (location.hash !== at) return; if (d) seat(name, d); } catch {} if (location.hash === at) guests.some(c => c.id === id) ? route() : location.replace('#/@' + name);
 }
-const twin = C => db.collections.find(c => c.name.trim().toLowerCase() === C.name.trim().toLowerCase()), holds = (c, i) => c.items.some(x => x.type === i.type && x.yt === i.yt);
+const twin = C => db.collections.find(c => sameName(c, C)), holds = (c, i) => c.items.some(x => x.type === i.type && x.yt === i.yt);
 async function drawPublic(name) {
   name = name.toLowerCase(); const mine = turn, own = !!me && me.username === name, share2 = h('button', { class: 'icon', 'aria-label': 'Share this page', onclick: () => sharePage(name) }, icon('share')), title = h('h1', null, name);
   const paint = d => {
     seat(name, d);
-    // Someone new asks three things: what is this, can I have it, how do I keep it. The page answers them in that order, and videos play without asking anything.
-    const next = h('button', null, 'Make your own ApnaTube'); next.onclick = () => go('');
-    const keep = () => { if (!me) { next.textContent = 'Sign up to keep it on every device'; next.onclick = () => go('profile'); } };
+    // The same menu as everywhere, and the same plus: on one video, on a playlist, or on all of a collection. Where it goes is always asked on Add.
+    const next = !me && h('button', { onclick: () => go(fresh() ? '' : 'profile') }, fresh() ? 'Make your own ApnaTube' : 'Sign up to keep yours on every device');
     view.replaceChildren(bar(title, null, share2), h('p', { class: 'lead' }, 'The best of YouTube, curated by ' + name), ...guests.map(C => {
-      const add = !own && h('button', { class: 'text' }), look = () => { const t = twin(C); add.disabled = !!t && C.items.every(i => holds(t, i)); add.textContent = add.disabled ? 'Added' : 'Add to mine'; };
-      if (add) { look(); add.onclick = () => { addShared(C, look); look(); keep(); }; if (add.disabled) keep(); }
-      return h('section', { class: 'shelf' }, h('div', { class: 'shelf-head' }, h('h2', null, C.name), h('span', { class: 'grow' }), add), h('div', { class: 'rail', tabindex: 0, 'aria-label': C.name }, C.items.map(i => card(C, i)))); }),
-      !own ? h('div', { class: 'end' }, next, h('br'), h('button', { class: 'soft', onclick: e => { e.currentTarget.disabled = true; ask('report', { username: name }).then(() => toast('Thank you. We will take a look'), x => toast(say1(x))); } }, 'Report this page')) : ''); };
+      const t = twin(C), have = !!t && C.items.every(i => holds(t, i));
+      return h('section', { class: 'shelf' }, h('div', { class: 'shelf-head' }, h('h2', null, C.name), h('span', { class: 'grow' }), !own && h('button', { class: 'text', disabled: have, onclick: () => addGuest(null, C) }, icon(have ? 'check' : 'plus'), have ? 'Added' : 'Add all')),
+        h('div', { class: 'rail', tabindex: 0, 'aria-label': C.name }, C.items.map(i => { const c = card(C, i); if (!own) c.append(plus1(i)); return c; }))); }),
+      own ? '' : h('div', { class: 'end' }, next, next && h('br'), h('button', { class: 'soft', onclick: e => { e.currentTarget.disabled = true; ask('report', { username: name }).then(() => toast('Thank you. We will take a look'), x => toast(say1(x))); } }, 'Report this page'))); };
   if (pages[name]) paint(pages[name]); else view.replaceChildren(bar(title));
   let d = null, off = null; try { d = await fetchPage(name); } catch (e) { off = e; } if (mine !== turn) return;
   if (d) { if (canon(d) !== canon(pages[name] || null)) paint(d); return; }
   if (off && pages[name]) return; delete pages[name]; // no internet: what was loaded stays. Switched off by its owner: gone.
   view.replaceChildren(bar(title), h('div', { class: 'blank' }, h('b', null, off ? 'Almost there' : 'Nothing to show yet'), h('p', null, off ? say1(off) : 'This page opens once a collection is shown on it.'), h('button', { class: 'btn', onclick: () => off ? route() : go('') }, off ? 'Try again' : 'Open Home')));
 }
-function addShared(C, after1) { // a copy of my own. It joins my collection of the same name, without doubles, and Undo takes it out again.
-  let to = twin(C); const t = Date.now(), made = !to, put = []; if (made) { to = { id: uid(), name: C.name, items: [] }; db.collections.unshift(to); }
-  for (const i of C.items) if (!holds(to, i)) { const n = Object.assign(JSON.parse(JSON.stringify(i)), { id: uid(), added: t }); to.items.push(n); put.push(n.id); }
-  const id = to.id; save(); toast('Added to ' + to.name, () => { takeBack(id, put, made); after1(); });
-}
+// A plus on what is not mine yet, a tick once it is. The tick still opens Add, for another collection.
+function plus1(it) { const mine = db.collections.some(c => holds(c, it)); return h('button', { class: 'icon', 'aria-label': (mine ? 'Added. Add again: ' : 'Add ') + (it.type === 'playlist' ? it.title : titleOf(it.yt)), onclick: () => addGuest(it) }, icon(mine ? 'check' : 'plus')); }

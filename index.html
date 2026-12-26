@@ -33,8 +33,8 @@
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" href="https://apnatube.vercel.app/apple-touch-icon.png">
 <link rel="preload" href="/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=20">
-<script src="/theme.js?v=20"></script>
+<link rel="stylesheet" href="/style.css?v=21">
+<script src="/theme.js?v=21"></script>
 </head>
 <body>
 <main id="view"></main>
@@ -49,16 +49,17 @@
     <div class="screen" id="screen"><div id="yt"></div></div>
     <div class="screen endcard" id="endcard" hidden></div>
     <div class="below">
-      <section class="panel" id="panel" aria-label="Swipe left or right to move through the collection">
+      <section class="panel" id="panel" aria-label="Now playing">
         <div id="p-info"></div>
       </section>
       <div class="tools">
         <div id="p-repeat"></div>
+        <button class="icon" id="p-add" hidden></button>
         <button class="icon" id="p-share" aria-label="Share"></button>
         <button class="icon" id="p-wide" aria-label="Theatre mode"></button>
         <nav class="steps">
           <button class="icon" id="p-prev" aria-label="Previous in collection"></button>
-          <div class="dots" id="p-dots" role="img"></div>
+          <span class="at" id="p-at"></span>
           <button class="icon" id="p-next" aria-label="Next in collection"></button>
         </nav>
       </div>
@@ -71,9 +72,9 @@
 <nav id="tabs" aria-label="Main"></nav>
 <dialog id="sheet" tabindex="-1" autofocus></dialog>
 <div id="toast" role="status"></div>
-<script src="/landing.js?v=20"></script>
-<script src="/profile.js?v=20"></script>
-<script src="/app.js?v=20"></script>
-<script src="/visits.js?v=20"></script>
+<script src="/landing.js?v=21"></script>
+<script src="/profile.js?v=21"></script>
+<script src="/app.js?v=21"></script>
+<script src="/visits.js?v=21"></script>
 </body>
 </html>

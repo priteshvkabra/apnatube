@@ -2,6 +2,40 @@
 
 The newest is on top. Each release says what people can do now. What we tried and turned down is at the end, with the reason, so nobody builds it twice.
 
+## Release 21, 26 December 2026
+
+**Watching**
+- The whole collection is listed and numbered 1, 2, 3. The one playing is marked, and "3 of 8" stands between the arrows. Before, five dots stood for everything and the list only showed what was next.
+- The video, its name and its buttons stay in place. Only the list scrolls.
+- Swipe anywhere below the video, not only on its name.
+- When a video cannot play, it says why in the same words as on Add, and offers "Try again" when that can help.
+
+**Playlists**
+- Add a playlist as one, or as single videos.
+- "Check for new videos" works for both. A video you deleted does not come back.
+- Paste the same link again and only the new ones are added: "Add 3 new to Movies".
+- A playlist you have can be changed to single videos, with Undo.
+- Home shows only the next video of a playlist, also when it was added as single videos.
+
+**Someone's page**
+- The same menu as everywhere, so your own collections are one tap away.
+- A plus on every video, and "Add all" for a collection. Both open Add, where you choose where it goes. Then you are back on the page, with a tick on what you have.
+- A video can be added while it plays.
+
+**Account**
+- A device that is logged in is the proof that it is you. It shows the access code, and sets a new passcode without the old one. Before, someone who forgot the passcode went in circles.
+- Your access code stays the same, also when you change your passcode, so the picture you saved keeps working. A new one comes only after you use it, or when you ask: "Get a new access code", for when someone else saw it. The page says when it is new. The one before still works for 7 days.
+- On the other device, "Forgot passcode?" now says where the access code can be seen.
+
+**Two devices**
+- Change the same collection on two devices, even offline: everything added on both stays, and nothing is there twice. Before, a video added on one of them could be lost.
+- Undo takes back only your own change, never what came in from another device meanwhile.
+
+**Fixed**
+- "Logged in", "New passcode saved" and other short messages vanished before anyone could read them.
+- The small player could cover the main button on Add and Log in.
+- A message could lie on top of the video.
+
 ## Release 20, 26 December 2026
 
 **Adding**
@@ -57,7 +91,7 @@ The newest is on top. Each release says what people can do now. What we tried an
 ## Asked for, not built yet
 
 - Parts of a video: a start and an end, and several parts, set in minutes with one second more or less.
-- New videos of a playlist joining by themselves. Today: three dots, then "Check for new videos".
+- Last of all, with a free YouTube key: new videos of a playlist joining by themselves. Today: three dots, then "Check for new videos".
 - Playlists longer than 200 videos.
 - Going through the other flows one by one: Home and collections, watching and Repeat, My page and sharing, account and settings, and the first page last.
 - Favourite people and their pages. A link preview for each page.
@@ -68,7 +102,9 @@ The newest is on top. Each release says what people can do now. What we tried an
 - **A personal question for a forgotten passcode.** People close to you know the answer.
 - **Email, phone number or Face ID.** Nobody trusts a new site with them.
 - **A passcode with capital, number and symbol.** Hard to explain, and today's advice is against it. The server refuses the passcodes everybody tries first.
-- **Showing the same access code picture twice.** The code is kept nowhere once it is saved, so nobody can take it. A new picture is made instead.
+- **Asking for the old passcode before a new one.** The security guide OWASP advises it. But an app without email or phone number leaves people who forgot it with no way out. Your access code picture covers the risk it is meant for: it does not change with the passcode, so it always gets you back in.
+- **A new access code with every new passcode.** People would skip saving the new picture and be locked out later.
+- **A separate "Add to mine" that decided everything.** It made a new collection without asking.
 - **A second plus, "+ New", on Collections.** Two pluses on one page make people wonder which one to use. The + in the menu adds everything.
 - **Popup forms, scrollbars, heavy bold.** They feel crude.
 - **Counting minutes watched.** Nothing on screen should need explaining.
