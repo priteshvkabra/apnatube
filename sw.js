@@ -1,7 +1,7 @@
 // Opens fast and offline. YouTube itself always comes from the network.
 // The page is asked for first, and it names its files by release (app.js?v=1), so an old and a new file can never mix.
 const V = 15, CACHE = 'apnatube-' + V;
-const SHELL = ['./', 'style.css?v=' + V, 'app.js?v=' + V, 'theme.js?v=' + V, 'visits.js?v=' + V, 'figtree.woff2', 'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
+const SHELL = ['./', 'style.css?v=' + V, 'app.js?v=' + V, 'profile.js?v=' + V, 'theme.js?v=' + V, 'visits.js?v=' + V, 'figtree.woff2', 'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('apnatube-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

@@ -7,6 +7,7 @@ const KEY = 'apnatube.v1';
 /* Two parts that must never mix.
    Could be shared one day: collections, and videos (title and channel only).
    Always private:           seen (progress and counts), at (place in a playlist), habit, last.
+   A collection is shown on my page only while its 'pub' is true. The database checks that too.
    gone remembers what was deleted and when, so a second device can never bring it back. */
 const blank = () => ({ v: 1, collections: [], videos: {}, seen: {}, at: {}, habit: {}, gone: {}, last: null });
 let db = blank();
@@ -26,7 +27,7 @@ function load() {
 }
 // Every save notes by itself which collection changed, and what was removed. No screen has to remember to do it.
 let known = new Map();
-const looksOf = c => JSON.stringify([c.name, c.items]);
+const looksOf = c => JSON.stringify([c.name, c.items, !!c.pub]);
 function learnState() { known = new Map(); for (const c of db.collections) { known.set(c.id, looksOf(c)); for (const i of c.items) known.set(i.id, ''); } }
 function stamp() {
   const t = Date.now(), here = new Set(); delete db.days; // the first release counted minutes a day. Nobody needs that.
@@ -47,7 +48,7 @@ function theirs() {
   try { const d = JSON.parse(raw); return validBackup(d) ? { raw, d: Object.assign(blank(), d) } : null; } catch { return null; }
 }
 function merge(base, a, b) { // base: what both started from. a: this tab. b: the other one.
-  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), out = Object.assign(blank(), b), gone = Object.assign({}, b.gone);
+  const same = (x, y) => canon(x) === canon(y), out = Object.assign(blank(), b), gone = Object.assign({}, b.gone);
   for (const k in a.gone) gone[k] = Math.max(gone[k] || 0, a.gone[k]);
   const best = new Map(); // the newer version of each collection, unless it was deleted after that
   for (const c of [...a.collections, ...b.collections]) if (!best.has(c.id) || (c.changed || 0) > (best.get(c.id).changed || 0)) best.set(c.id, c);
@@ -64,14 +65,15 @@ function together(t) {
 }
 function save() {
   stamp(); const t = theirs(); if (t) together(t);
-  try { const raw = JSON.stringify(db); localStorage.setItem(KEY, raw); lastRaw = raw; warned = false; if (wideScreen.matches) drawMine(); return true; }
+  try { const raw = JSON.stringify(db); localStorage.setItem(KEY, raw); lastRaw = raw; warned = false; if (wideScreen.matches) drawMine(); changed(); return true; }
   catch { if (!warned) toast('This browser is not saving. Save a backup in Settings.'); warned = true; return false; }
 }
+const busy = () => /^#\/(add|play|profile)/.test(location.hash) || sheet.open || (document.activeElement && document.activeElement.tagName === 'INPUT');
 function catchUp() { // another tab changed something, or this one has just come back
   const t = theirs(); if (!t) return; stamp(); together(t);
-  const busy = /^#\/(add|play)/.test(location.hash) || sheet.open || (document.activeElement && document.activeElement.tagName === 'INPUT'); if (!busy) route();
+  if (!busy()) route();
 }
-addEventListener('storage', e => { if (e.key === KEY) catchUp(); });
+addEventListener('storage', e => { if (e.key === KEY) catchUp(); if (e.key === ME) { readMe(); if (/^#\/(settings|profile$)/.test(location.hash)) route(); } });
 addEventListener('pageshow', e => { if (e.persisted) catchUp(); });
 function replaceLibrary(d) { // a restored backup keeps its own dates, and what it does not have counts as deleted
   const had = [...known.keys()]; db = Object.assign(blank(), d); learnState();
@@ -80,7 +82,8 @@ function replaceLibrary(d) { // a restored backup keeps its own dates, and what 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const vid = id => db.seen[id] || (db.seen[id] = {}); // my progress: t, d, done, p, rep
 const about0 = id => db.videos[id] || (db.videos[id] = {}); // the video itself: title, by, at
-const col = id => db.collections.find(c => c.id === id);
+const col = id => db.collections.find(c => c.id === id) || guests.find(c => c.id === id); // mine, or from the page I am visiting
+const home = (C, rest) => C.guest || 'c/' + C.id + (rest || '');
 const idsOf = it => it.type === 'playlist' ? it.ids : [it.yt];
 
 /* ---------- small helpers ---------- */
@@ -106,7 +109,7 @@ const PATHS = {
   home: 'M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z', shelves: 'M7 4h10M5 8h14M3.500 12h17v8h-17z',
   light: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M5.600 18.400l1.100-1.100M17.300 6.700l1.100-1.100', dark: 'M20 14.500A8.500 8.500 0 119.500 4 6.500 6.500 0 0020 14.500z',
   system: 'M12 3.500a8.500 8.500 0 100 17 8.500 8.500 0 000-17zM12 3.500v17M13.500 4.500v15M15 5v14M16.500 6v12M18 7.500v9M19.300 9.500v5',
-  gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4', play: 'M8 5.500v13l11-6.500z', undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 015 5v1'
+  person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4.500 20.500c.6-3.600 3.700-5.500 7.500-5.500s6.900 1.900 7.500 5.500', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3', play: 'M8 5.500v13l11-6.500z', undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 015 5v1'
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
@@ -212,24 +215,27 @@ async function readPlaylist(list, box) {
 
 /* ---------- screens ---------- */
 const view = $('view'), places = {}; let from = '', here = null, turn = 0; // from: the place to go back to
-addEventListener('scroll', () => { if (!view.hidden && !/^#\/(play|add|settings)/.test(location.hash)) places[from] = scrollY; }, { passive: true });
+addEventListener('scroll', () => { if (!view.hidden && !/^#\/(play|add|settings|profile)/.test(location.hash)) places[from] = scrollY; }, { passive: true });
+const inSettings = a => /^#\/(settings|profile)/.test(a || '');
 let drawn = null, before = ''; // the address on screen now, and the one Settings was opened from
 function route() {
-  if (location.hash === '#/settings' && drawn !== '#/settings') before = drawn || '';
+  if (inSettings(location.hash) && !inSettings(drawn)) before = drawn || '';
   drawn = location.hash;
   try { draw(); } catch (e) {
     console.error(e); try { closePlayer(); } catch {}
     view.replaceChildren(h('div', { class: 'blank' }, h('b', null, 'This page stopped working'), h('p', null, 'Your library is safe.'), h('button', { class: 'btn', onclick: () => { location.replace('./'); } }, 'Open Home')));
   }
-  const C = now && !mini ? now.C : here; document.title = now && !mini ? titleOf(now.v) + ' - ApnaTube' : C ? C.name + ' - ApnaTube' : 'ApnaTube';
+  const C = now && !mini ? now.C : here; document.title = now && !mini ? titleOf(now.v) + ' - ApnaTube' : C ? C.name + ' - ApnaTube' : /^#\/@/.test(drawn) ? drawn.slice(3) + ' - ApnaTube' : 'ApnaTube';
 }
 function draw() {
   const [a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/');
   if (a === 'play' && col(b)) return openPlayer(b, c, d);
+  if (a === 'play' && b && b[0] === '@') { turn++; $('tabs').hidden = true; return reopen(b); }
   shrink();
   const C = a === 'c' && col(b); turn++;
-  if (a === 'add' || a === 'settings') { a === 'add' ? drawAdd() : drawSettings(); tabs(a); return scrollTo(0, 0); }
+  if (a === 'add' || a === 'settings' || a === 'profile') { a === 'add' ? drawAdd() : a === 'settings' ? drawSettings() : drawProfile(b); tabs(a); return scrollTo(0, 0); }
   from = location.hash.replace(/^#\/?/, ''); here = C || null;
+  if (a && a[0] === '@') { drawPublic(a.slice(1)); tabs(a); return scrollTo(0, places[from] || 0); }
   const it = C && c && C.items.find(i => i.id === c);
   if (it && it.type === 'playlist') drawPlaylist(C, it); else if (C) drawCollection(C); else if (a === 'collections') drawShelves(); else drawHome();
   tabs(a); scrollTo(0, places[from] || 0);
@@ -240,12 +246,14 @@ const go = p => { const to = '#/' + p, t = $('toast'); if (!t.classList.contains
 // One top line for every page, a path that always reads one way: ApnaTube > Movies. Every step before this page opens when tapped,
 // so there is no separate back arrow. The page's name is never cut, it wraps.
 const brand = short => h('button', { class: 'mark' + (short ? ' short' : ''), 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube'), icon('next'));
-// Settings is always in the top right corner, on every page. In Settings the same button closes it, and I am back exactly where I was.
+// Me: one door in the top right corner of every page, for my profile and settings together. A person before I sign in, my initial after.
+// While it is open the same button closes it, and I am back exactly where I was.
 const closeSettings = () => go(before.replace(/^#\/?/, ''));
-const gear = shut => shut ? h('button', { class: 'icon gear', 'aria-label': 'Close settings', onclick: closeSettings }, icon('close')) : h('button', { class: 'icon gear', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'));
-// Where I came from, so one tap on its name goes back there: Movies > Add, Movies > Settings.
+const gear = shut => shut ? h('button', { class: 'icon gear', 'aria-label': 'Close', onclick: closeSettings }, icon('close'))
+  : h('button', { class: 'icon gear', 'aria-label': 'Profile and settings', onclick: () => go('settings') }, me ? h('i', { class: 'initial' + (me.code ? ' dot' : '') }, me.username.replace(/_/g, '')[0] || '_') : icon('person'));
+// Where I came from, so one tap on its name goes back there: Movies > Add.
 const inside = name => bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, name)].flat());
-const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right, gear(location.hash === '#/settings'));
+const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' + (/^#\/profile/.test(location.hash) ? ' path' : '') }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right, gear(inSettings(location.hash)));
 const part = id => { const v = vid(id); return v.done ? 100 : v.d ? Math.min(100, v.t / v.d * 100) : 0; };
 // The app is black and white so the pictures, in full colour, do the talking.
 function smaller(img, id) { if (!img.dataset.again) { img.dataset.again = 1; img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } }
@@ -336,7 +344,7 @@ function drawHome() {
     hero ? feedCard(list[0], true) : '',
     gradually(h('div', { class: 'grid feed' }), list.slice(hero ? 1 : 0), x => feedCard(x)),
     any ? h('div', { class: 'end' }, h('p', null, 'You\u2019re all caught up.'), h('button', { onclick: () => addTo(only && only.id) }, 'Add something new you love'))
-      : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, lines('Paste its link. Your best of YouTube starts here.')), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, lines('On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.'))));
+      : fresh() ? welcome() : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, lines('Paste its link. Your best of YouTube starts here.')), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, lines('On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.'))));
 }
 function drawShelves() {
   view.replaceChildren(
@@ -614,7 +622,7 @@ function drawSettings() {
       toast('Library restored', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); route(); }); go('');
     } catch { toast('That is not an ApnaTube backup'); }
   } });
-  view.replaceChildren(inside('Settings'), h('div', { class: 'page' },
+  view.replaceChildren(bar(h('h1', null, 'Profile')), h('div', { class: 'page' }, mineFirst(row),
     h('div', { class: 'lines' },
       row('Appearance', [h('span', { class: 'val' }, cur[0].toUpperCase() + cur.slice(1)), icon(cur)], theme),
       row('Autoplay', h('i', { class: 'switch' }), () => { db.manual = !db.manual; save(); drawSettings(); }, { role: 'switch', 'aria-checked': String(!db.manual) }),
@@ -625,8 +633,9 @@ function drawSettings() {
         const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })), download: 'apnatube-backup.json' });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }),
       row('Restore a backup', icon('load'), () => file.click()),
-      row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Settings', 'Delete everything?', 'Your collections, history and settings on this device. If you may want them later, save a backup first.', deleteAll)), file),
-    h('p', { class: 'note' }, lines('Your library stays on this device. A backup moves it to another one. We count visits, never what you watch.')), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
+      row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Delete everything', 'Delete everything?', `Your collections, history and settings on this device${me ? ' and in your profile' : ''}. If you may want them later, save a backup first.`, deleteAll)),
+      me && row('Sign out', icon('out'), leaveProfile), file),
+    h('p', { class: 'note' }, lines((me ? 'Your library is saved in your profile. ' : 'Your library stays on this device. A backup moves it to another one. ') + 'We count visits, never what you watch.')), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
 }
 const TAG = /^[\w-]+$/, isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function validBackup(d) {
@@ -640,7 +649,7 @@ function validBackup(d) {
 let spent = 0, now = null, mini = false, playing = false, yt = null, ytOK = false, ticker = null, prev = 0, wall = 0, heard = 0, lastSave = 0;
 const pv = $('player');
 $('p-prev').append(icon('back')); $('p-next').append(icon('next'));
-$('p-top').prepend(brand(true)); $('p-top').append(gear()); $('p-where').onclick = () => go('c/' + now.C.id);
+$('p-top').prepend(brand(true)); $('p-top').append(gear()); $('p-where').onclick = () => go(home(now.C));
 const leave = () => go(from); // back to wherever I came from
 $('p-share').append(icon('share')); $('p-wide').append(icon('wide')); $('m-close').append(icon('close'));
 $('p-share').onclick = share; $('p-wide').onclick = wide; $('m-close').onclick = () => { closePlayer(); if (/^#\/play/.test(before)) before = '#/' + from; }; $('m-open').onclick = () => go(`play/${now.C.id}/${now.it.id}/${now.v}`);
@@ -648,15 +657,15 @@ $('p-prev').onclick = () => slide(-1); $('p-next').onclick = () => slide(1);
 
 function openPlayer(cid, iid, v, small) {
   const C = col(cid), it = C.items.find(i => i.id === iid);
-  if (!it || !idsOf(it).includes(v)) return go('c/' + cid);
+  if (!it || !idsOf(it).includes(v)) return go(home(C));
   const same = now && now.it === it && now.v === v; // coming back from the small player: keep playing, no reload
-  if (now) keepPlace();
+  if (now) keepPlace(); $('p-top').lastChild.replaceWith(gear());
   now = { C, it, v }; mini = !!small; if (!same) choosing = false;
-  db.last = { c: cid, i: iid, v }; if (it.type === 'playlist') db.at[it.id] = v;
+  if (!C.guest) db.last = { c: cid, i: iid, v }; if (it.type === 'playlist') db.at[it.id] = v;
   const R = vid(v).rep; if (!same && R && R.n && R.k >= R.n) { R.k = 0; R.heard = 0; }
   save(); learn(v);
   pv.classList.toggle('mini', mini); pv.classList.toggle('theatre', !!db.theatre); document.body.classList.toggle('has-mini', mini);
-  if (!mini) { if (!from && !view.children.length) from = 'c/' + cid; $('tabs').hidden = true; }
+  if (!mini) { if (!from && !view.children.length) from = home(C); $('tabs').hidden = true; }
   view.hidden = !mini; pv.hidden = false;
   drawInfo(); arrive(); drawRepeat(); drawNext();
   if (!same) { $('endcard').hidden = true; $('screen').hidden = false; start(); }
@@ -708,9 +717,9 @@ function drawNext() {
   const { C, it } = now, box = $('p-queue'), items = C.items.slice(C.items.indexOf(it) + 1);
   const rows = (title, spot, open, list) => h('section', null, h(open ? 'button' : 'div', { class: 'queue-head', onclick: open }, h('h3', null, title), spot && h('span', null, spot), open && icon('next')), list);
   box.replaceChildren(...[
-    it.type === 'playlist' && rows(it.title, `${it.ids.indexOf(now.v) + 1} of ${it.ids.length}`, () => go(`c/${C.id}/${it.id}`),
+    it.type === 'playlist' && rows(it.title, `${it.ids.indexOf(now.v) + 1} of ${it.ids.length}`, () => go(home(C, '/' + it.id)),
       gradually(h('div', { class: 'list' }), it.ids.slice(it.ids.indexOf(now.v) + 1), id => videoRow(id, () => playWithin(id)))),
-    it.type === 'video' && items.length && rows('Next in ' + C.name, '', () => go('c/' + C.id), h('div', { class: 'list' }, items.map(i => itemRow(C, i, () => { enter = 1; playItem(i); }))))
+    it.type === 'video' && items.length && rows('Next in ' + C.name, '', () => go(home(C)), h('div', { class: 'list' }, items.map(i => itemRow(C, i, () => { enter = 1; playItem(i); }))))
   ].filter(Boolean));
 }
 function arrive() { // the new item eases in from the side you moved towards
@@ -748,7 +757,7 @@ function drawPicks() {
     r.k > 0 && h('button', { class: 'zero', onclick: () => { r.k = 0; choosing = false; save(); drawRepeat(); } }, 'Reset')));
 }
 function remember() { // after a minute of watching, note the time of day for this collection
-  const H = db.habit[now.C.id] || (db.habit[now.C.id] = { s: [0, 0, 0, 0], at: 0 }); H.s[SLOT()]++; H.at = Date.now();
+  if (now.C.guest) return; const H = db.habit[now.C.id] || (db.habit[now.C.id] = { s: [0, 0, 0, 0], at: 0 }); H.s[SLOT()]++; H.at = Date.now();
 }
 const resumeAt = v => !(v.done && v.d && v.t / v.d >= .95) && v.t > 10 && !(v.d && v.t > v.d - 15) ? Math.floor(v.t) : 0;
 async function start() {
@@ -822,7 +831,7 @@ addEventListener('pagehide', keepPlace);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { keepPlace(); renew(); } else catchUp(); });
 // The same keys people already use on YouTube.
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !sheet.open && !e.defaultPrevented && /^#\/(settings|add)$/.test(location.hash)) return location.hash === '#/settings' ? closeSettings() : go(from);
+  if (e.key === 'Escape' && !sheet.open && !e.defaultPrevented && /^#\/(settings|add|profile)/.test(location.hash)) return inSettings(location.hash) ? closeSettings() : go(from);
   if (!now || mini || sheet.open || e.target.closest('input') || e.altKey || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase(), on = ytOK && $('endcard').hidden;
   if (k === 'arrowright') slide(1); else if (k === 'arrowleft') slide(-1); else if (k === 'escape' && !document.fullscreenElement) leave();
@@ -860,17 +869,21 @@ function room() {
   const last = view.lastElementChild, end = last && !view.hidden ? last.getBoundingClientRect().bottom + scrollY : 0;
   document.body.classList.toggle('needs-room', mini && end > innerHeight - 300);
 }
-new ResizeObserver(room).observe(view); addEventListener('resize', room);
+new ResizeObserver(() => requestAnimationFrame(room)).observe(view); addEventListener('resize', room);
 
 /* ---------- begin ---------- */
-load();
+load(); readMe();
+// Plain addresses: /@name is someone's page, /signin and /signup do what they say.
+const DOORS = { signin: 'profile/in', login: 'profile/in', signup: 'profile', profile: 'profile' }, door = location.pathname.slice(1).toLowerCase();
+if (door[0] === '@' || DOORS[door]) history.replaceState(null, '', '/#/' + (door[0] === '@' ? door : DOORS[door]));
 const shared = new URLSearchParams(location.search), sharedText = ['url', 'text', 'title'].map(k => shared.get(k)).find(t => t && readLink(t));
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 route();
 if (sharedText) addTo(null, sharedText);
+sync(); addEventListener('online', sync); addEventListener('visibilitychange', () => { if (!document.hidden || soon) sync(); });
 // A new release is picked up quietly: never while something plays or a link is being added.
 let newer = false;
-function renew() { if (newer && !now && !/^#\/add/.test(location.hash) && !sheet.open) location.reload(); }
+function renew() { if (newer && !now && !/^#\/(add|profile)/.test(location.hash) && !sheet.open) location.reload(); }
 if ('serviceWorker' in navigator) {
   const before = navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (before) { newer = true; if (document.hidden) renew(); } });
