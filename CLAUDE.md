@@ -7,6 +7,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 
 ## Rules that came from his feedback
 - Black and white app, pictures in full colour. Light lettering, never heavy bold. One type scale of 7 sizes, 3 weights and 3 corners, set once at the top of `style.css` (`--t1` to `--t7`). Never write a size anywhere else: `tests/app.py` fails if one appears.
+- One job, one size, on every page (he asked twice for bigger, so the whole list went up a step): big heading 32, empty page and username 26, top line 21, a line under a heading, section names and whatever you type 19, names, rows, buttons and messages 17, second lines 15, tabs and badges 13. `JOBS` in `tests/app.py` checks it.
 - No popup forms. Adding and settings are pages, menus open beside the button, names and counts change in place. Deleting asks first in the menu that is already open (`askDelete()`), then still has Undo.
 - No scrollbars, and no scroll on a page that fits.
 - A swipe moves through the collection: video, playlist, video. A playlist is one stop.
@@ -24,7 +25,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Nothing on screen that he has to ask about. A weekly watching time was taken out for that, and nothing counts minutes.
 - The + is the one place to add: a link or a new collection. The owner always decides where a link goes, with the same buttons as the filter on Home. Chosen first: the collection they came from, then the one they added to last.
 - "Play next video by itself" (`db.manual`) is one setting for the whole app, on purpose, not one per collection: a playlist always flows, and Repeat already stops a chant quietly. He had to ask what "Autoplay" meant, so that word is gone.
-- Settings has "Delete everything", for a fresh start on this device.
+- Settings has "Reset everything", for a blank slate here and in the account; username and passcode stay. "Delete" is for one thing, "reset" for all of it.
 - Nothing is cut, covered or past the edge. `tests/app.py` measures every page on six screens with the longest names.
 
 ## Profiles
@@ -34,7 +35,9 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - The owner of the database can set a new passcode for someone in Supabase, but can never know who is asking. So the app offers no such thing, and says nothing about it.
 - Nothing of the device is asked for: no email, no phone number, no Face ID. He turned those down: nobody trusts a new site with them.
 - **One rule: knowing something never opens a profile.** A personal question was built and taken out, because people close to you know the answer. A profile opens with its passcode, or its access code, which the app makes and gives as a picture. The code sets a new passcode, works once, and a new one comes with it.
-- Passcode rule, on the page and on the server: 8 or more characters, with a capital, a small letter, a number and a symbol (`PASS`, his choice). Each part gets a tick as it is typed.
+- Account pages are steps (`step()`), like X: one question, one box, one button, no menu, only the logo and the cross. Each answer is checked by the server before the next is asked. Sign up: username (`free`, taken ones get three free ideas), passcode, picture. Forgot passcode: username (`who`), access code (`check`), new passcode on its own page. Log in stays one page, so a phone fills in both at once. A passcode is typed once, with Show, not twice. Heading, username and button are in the same place on every step (`.room`), and the picture fills the same space: a test measures it.
+- The access code picture: Share and Save side by side, always, each with its icon. "Continue" is under them from the start: one screen, never a second one after saving. It is named "ApnaTube access code name.png" and carries the full address, so a phone finds it by search and opens the link.
+- Passcode rule: 8 or more characters (`PASS`, page and server), and the server refuses the ones everybody tries first (`EASY`, only there). NIST SP 800-63B-4 and GOV.UK both advise against a forced mix. His first rule asked for a capital, a small letter, a number and a symbol; ticks, bars and three sentences were built to explain it and all felt weird, because the rule was the problem. The rule is the line under the heading (`RULE`), like every instruction, and nothing appears while typing. Tries are limited, so nobody can guess at speed.
 - Every collection starts private. `pub: true` shows it on apnatube.vercel.app/@name. The database builds that page itself (`shown`), from names, videos and playlists only. Progress, counts and private names never leave the profile.
 - Signing out waits until everything is saved, then leaves the device clean. Another person's sign-in never takes in this library (`OF`).
 - Addresses: /@name, /signin, /signup, /profile (`vercel.json`). `index.html` names its files from the root (`/app.js`), so an address with a slash at the end works too.

@@ -27,11 +27,16 @@ const KEPT = new Set('admin administrator apnatube apna_tube youtube google supp
 function username(v: unknown) {
   const s = String(v ?? '').trim().replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9_]{3,20}$/.test(s)) throw new Stop('username'); return s;
 }
-// The basic rule, the same one the page shows: 8 or more characters, with a capital, a small letter, a number and a symbol.
-const PASS = /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[^\p{L}\p{M}\p{N}\s]).{8,64}$/u, EASY = /^(?:p[a@]ss(?:word|code)|qwerty(?:uiop)?|abcd(?:ef(?:gh)?)?|admin|welcome|iloveyou|india|bharat|krishna|ganesh|apnatube|youtube|test|asdf(?:gh)?)[\d@!#._-]*$/i;
+// One rule, the way NIST and GOV.UK advise: 8 or more characters, no forced mix, and the ones everybody tries first are refused.
+const PASS = /^.{8,64}$/u, EASY = new Set(('password passcode qwerty qwertyui qwertyuiop asdf asdfgh asdfghjk asdfghjkl zxcvbnm qazwsx qazwsxedc qweasd qweasdzxc abcd abcde abcdef abcdefg abcdefgh abcdefghi admin administrator welcome iloveyou ilovegod letmein changeme default login master secret test testing trustno monkey dragon ' +
+  'football baseball basketball cricket princess sunshine superman batman spiderman pokemon starwars computer internet samsung google facebook whatsapp instagram youtube apnatube michael jennifer jordan shadow whatever freedom flower forever ' +
+  'india indian mumbai delhi bharat hindustan jaihind jaibharat mahadev harharmahadev jaimahadev omnamahshivaya hanuman jaihanuman jaibajrangbali krishna radhakrishna radheradhe radheshyam harekrishna ganesh ganpati jaiganesh ganpatibappa lakshmi saibaba sairam omsairam jaisairam jaishreeram jaishriram jaimatadi waheguru mummypapa maapapa papamummy').split(' '));
+const easy = (s: string, who: string) => {
+  const low = s.toLowerCase(), word = low.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''), plain = word.replace(/[@013$5]/g, (c) => ({ '@': 'a', 0: 'o', 1: 'i', 3: 'e', $: 's', 5: 's' } as Record<string, string>)[c]);
+  return !word || new Set(low).size < 5 || low.replace(/[\d@!#._-]+$/, '') === who || low === who || [word, plain, plain.replace(/[^a-z]/g, '')].some((w) => EASY.has(w)) || /^(1q2w3e|1qaz2wsx|q1w2e3|zaq12wsx|a1b2c3)/.test(low);
+};
 function passcode(v: unknown, who: string) {
-  const s = String(v ?? ''); if (!PASS.test(s) || new TextEncoder().encode(s).length > 72) throw new Stop('rule');
-  if (EASY.test(s) || s.toLowerCase().replace(/[\d@!#._-]+$/, '') === who || new Set(s).size < 4) throw new Stop('easy'); return s;
+  const s = String(v ?? ''); if (!PASS.test(s) || new TextEncoder().encode(s).length > 72) throw new Stop('rule'); if (easy(s, who)) throw new Stop('easy'); return s;
 }
 // The access code: 12 signs, about a billion billion possibilities. No I, O, 0 or 1, so nobody mixes them up.
 const SIGNS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CODE = /^[A-HJ-NP-Z2-9]{12}$/;
@@ -72,6 +77,17 @@ Deno.serve(async (req) => {
       const mine = `in:${who}:${ip}`, all = 'in:' + who; await limit([mine, 10, 900], [all, 60, DAY], ['in-ip:' + ip, 60, 900]);
       const f = await db('find', { username: who }), s = f && pass ? await open(f.login, pass) : null; if (!s) throw new Stop('wrong', 401);
       await db('clear', { keys: [mine, all] }); return reply(200, { username: who, session: s });
+    }
+    // One step at a time: each answer is checked before the next is asked. Usernames are open anyway, they are the address of a page.
+    if (p.do === 'free') {
+      const who = username(p.username); await limit(['look:' + ip, 120, HOUR]); if (!KEPT.has(who) && !await db('taken', { username: who })) return reply(200, { free: true });
+      const ideas: string[] = [], base = who.slice(0, 16).replace(/_+$/, ''); for (let k = 0; k < 6 && ideas.length < 3; k++) { const n = 10 + crypto.getRandomValues(new Uint8Array(1))[0] % 90, t = base + (k % 2 ? '_' : '') + n; if (!ideas.includes(t) && !await db('taken', { username: t })) ideas.push(t); }
+      return reply(409, { error: 'taken', ideas });
+    }
+    if (p.do === 'who') { const who = username(p.username); await limit(['look:' + ip, 120, HOUR]); if (!await db('taken', { username: who })) throw new Stop('nobody', 404); return reply(200, { ok: true }); }
+    if (p.do === 'check') {
+      const who = username(p.username), code = readCode(p.code); await limit(['reset:' + ip, 20, HOUR]);
+      if (!code || !await db('code_right', { username: who, code: await hash(code) })) throw new Stop('wrong code', 401); return reply(200, { ok: true });
     }
     // The access code sets a new passcode. It works once: a new code comes back with it, and every other device logs in again.
     if (p.do === 'reset') {

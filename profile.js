@@ -3,7 +3,7 @@
    Nothing of the device is asked for: no email, no phone number, no Face ID.
    The key below is the public one, made to be seen in browsers. What a person may read or change is decided by the database (supabase/migrations). */
 const HOST = 'https://inwdtsmdzlohoydfziyw.supabase.co', PUBLIC_KEY = 'sb_publishable_CFBb4fMjNqH5m53QMm3npw_BXOVWVkt', SITE = 'https://apnatube.vercel.app/@';
-const NAME = /^[a-z0-9_]{3,20}$/, PASS = /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\p{Nd})(?=.*[^\p{L}\p{M}\p{N}\s]).{8,64}$/u, CODE = /^[A-HJ-NP-Z2-9]{12}$/;
+const NAME = /^[a-z0-9_]{3,20}$/, PASS = /^.{8,64}$/u, CODE = /^[A-HJ-NP-Z2-9]{12}$/;
 const ME = 'apnatube.v1.me', BASE = 'apnatube.v1.base', OF = 'apnatube.v1.of'; // who is signed in, what both sides last agreed on, and whose library this is
 let me = null;
 function readMe() { try { me = JSON.parse(localStorage.getItem(ME)); } catch { me = null; } if (me && !(me.username && me.refresh)) me = null; }
@@ -15,7 +15,7 @@ class Trouble extends Error { constructor(code) { super(code); this.code = code;
 async function send(url, body, pass) {
   let r; try { r = await fetch(HOST + url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', apikey: PUBLIC_KEY }, pass && { Authorization: 'Bearer ' + pass }), body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); } catch { throw new Trouble('offline'); }
   let j = null; try { j = await r.json(); } catch {}
-  if (r.ok) return j; const e = new Trouble(j && typeof j.error === 'string' ? j.error : 'busy'); e.status = r.status; throw e;
+  if (r.ok) return j; const e = new Trouble(j && typeof j.error === 'string' ? j.error : 'busy'); e.status = r.status; e.ideas = j && Array.isArray(j.ideas) ? j.ideas.filter(x => NAME.test(x)).slice(0, 3) : []; throw e;
 }
 const alone1 = (name, fn) => navigator.locks ? navigator.locks.request(name, fn) : fn(); // two tabs take turns
 // A pass lasts an hour. It is renewed by one tab at a time, always from what is saved, so two tabs never use the same one twice.
@@ -71,57 +71,78 @@ async function begin(r) {
 function store0() { try { const raw = JSON.stringify(db); localStorage.setItem(KEY, raw); lastRaw = raw; } catch {} if (wideScreen.matches) drawMine(); }
 
 /* ---------- pages ---------- */
-const WORDS = { offline: 'Check your internet and try again', busy: 'Please try again in a moment', wait: 'Please try again in a few minutes', taken: 'That username is taken. Try another one', username: '3 to 20 letters, numbers or _', rule: '8 characters, with a capital, a small letter, a number and a symbol',
-  easy: 'Pick a passcode that is harder to guess', wrong: 'That does not match. Check it and try again', 'wrong code': 'That does not match. Check the username and code in your picture', 'signed out': 'Please log in again' };
+const WORDS = { offline: 'Check your internet and try again', busy: 'Please try again in a moment', wait: 'Please try again in a few minutes', taken: 'That username is taken. Try another one', username: '3 to 20 letters, numbers or _', rule: 'Make it a little shorter',
+  easy: 'Pick a passcode that is harder to guess', nobody: 'No account has that username', wrong: 'That does not match. Check it and try again', 'wrong code': 'Wrong access code. Use your latest picture', 'signed out': 'Please log in again' };
 const say1 = e => WORDS[e && e.code] || WORDS.busy;
 const up = (name, path) => [h('button', { onclick: () => go(path) }, name), icon('next')];
 const top1 = (title, ...path) => bar([...path.flat(), h('h1', null, title)]);
-// One form for all of it: a line for each answer, one quiet hint, one button.
+// Everything about an account is done in steps: one question on the screen, one box, one button, and the answer checked before the next step.
+// No menu there, only the logo and the cross. Every step has the same frame (.room in style.css): heading, one line, username, a second box, button. Nothing moves from step to step.
+let onStep = false; // tabs() keeps the menu away while this is true
+function step(title, sub, ...kids) {
+  onStep = true; view.replaceChildren(h('header', { class: 'bar main' }, h('button', { class: 'mark', 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), gear(true)),
+    h('div', { class: 'step' }, h('h1', null, title), h('p', { class: 'lead' }, sub), ...kids));
+}
+// The cursor is always in the box to fill in. A phone shuts its keyboard when that box goes away, so while a step is checked this unseen one keeps it open.
+let keys = null;
+const holdKeys = () => { if (!matchMedia('(pointer:coarse)').matches) return; if (!keys) document.body.append(keys = h('input', { class: 'keys', tabindex: -1, 'aria-hidden': 'true', autocomplete: 'off' })); keys.focus({ preventScroll: true }); };
 function form(fields, button, done, ...below) {
-  const hint = h('p', { class: 'note tells', 'aria-live': 'polite' }), rows = fields.map(f => {
-    const input = h('input', Object.assign({ class: 'bare', type: f.secret ? 'password' : 'text', name: f.name, placeholder: f.label, 'aria-label': f.label, autocomplete: f.auto, autocapitalize: f.caps || 'none', autocorrect: 'off', spellcheck: 'false', maxlength: f.max || 64, passwordrules: f.needs && 'minlength: 12; required: upper; required: lower; required: digit; required: [-];', enterkeyhint: f === fields[fields.length - 1] ? 'done' : 'next' }));
-    const see = f.secret && h('button', { type: 'button', class: 'text', hidden: true, onclick: () => { const on = input.type === 'password'; input.type = on ? 'text' : 'password'; see.textContent = on ? 'Hide' : 'Show'; input.focus(); } }, 'Show');
+  const hint = h('div', { class: 'tells', 'aria-live': 'polite' }), rows = fields.map(f => {
+    const id = 'f-' + f.name, last = f === fields[fields.length - 1];
+    const input = h('input', { id, type: f.secret ? 'password' : 'text', name: f.name, placeholder: ' ', autocomplete: f.auto, autocapitalize: f.caps || 'none', autocorrect: 'off', spellcheck: 'false', maxlength: f.max || 64, readonly: !!f.change, tabindex: f.change ? -1 : null, passwordrules: f.auto === 'new-password' && 'minlength: 12;', enterkeyhint: last ? 'go' : 'next' });
+    const side = f.change ? h('button', { type: 'button', class: 'text', onclick: () => go(f.change) }, 'Change') : f.secret && h('button', { type: 'button', class: 'text', hidden: true, onclick: () => { const on = input.type === 'password'; input.type = on ? 'text' : 'password'; side.textContent = on ? 'Hide' : 'Show'; input.focus(); } }, 'Show');
     if (f.value) input.value = f.value;
-    input.addEventListener('input', () => { if (f.tidy) { const at = input.selectionEnd === input.value.length, t = f.tidy(input.value); if (t !== input.value) { input.value = t; if (at) input.setSelectionRange(t.length, t.length); } } if (see) see.hidden = !input.value; look(input); });
+    input.addEventListener('input', () => { if (f.tidy) { const at = input.selectionEnd === input.value.length, t = f.tidy(input.value); if (t !== input.value) { input.value = t; if (at) input.setSelectionRange(t.length, t.length); } } if (f.secret) side.hidden = !input.value; look(input); });
     input.addEventListener('focus', () => look(input));
-    return { f, input, el: h('div', { class: 'line-in' }, input, see) };
+    return { f, input, el: h('div', { class: 'field' + (f.change ? ' set' : '') }, input, h('label', { for: id }, f.label), side) };
   });
   const act = h('button', { class: 'btn save', type: 'submit' }, button), good = r => (r.f.test || (v => v.length > 0))(r.input.value); let wait = false;
   const tell = (t, fine) => { hint.replaceChildren(...(fine ? [icon('check')] : []), h('span', null, t || '')); hint.classList.toggle('good', !!fine); };
-  function look(input) { act.disabled = wait || !rows.every(good); const r = rows.find(r => r.input === input); if (!r) return;
-    if (r.f.needs) { hint.classList.remove('good'); hint.replaceChildren(...r.f.needs.map(([t, re]) => { const got = re.test(input.value); return h('span', { class: 'need' + (got ? ' got' : '') }, got && icon('check'), t); })); } // each part gets its tick as it is typed
-    else tell(r.f.hint || '', r.f.hint && r.f.test && good(r)); }
+  function look(input) {
+    act.disabled = wait || !rows.every(good); const r = rows.find(r => r.input === input); if (!r) return;
+    const fine = !!r.f.fine && good(r); tell(fine ? r.f.fine(input.value) : r.f.hint, fine);
+  }
+  const fault = x => {
+    const name = x.code === 'taken' && rows.find(r => r.f.name === 'username' && !r.f.change);
+    (name || rows[x.code === 'wrong' && rows[0].f.name === 'old' ? 0 : rows.length - 1]).input.focus(); tell(say1(x)); if (name && x.ideas.length) hint.append(h('div', { class: 'ideas' }, x.ideas.map(t => h('button', { type: 'button', class: 'chip', onclick: () => { name.input.value = t; look(name.input); act.focus(); } }, t))));
+  };
   const e = h('form', { class: 'form', novalidate: true, onsubmit: async ev => {
     ev.preventDefault(); const next = rows.find(r => !good(r)); if (next) return next.input.focus(); if (wait) return;
-    wait = true; act.disabled = true; act.textContent = 'One moment'; const mine = turn;
-    try { await done(Object.fromEntries(rows.map(r => [r.f.name, r.input.value]))); } catch (x) { if (mine === turn) { tell(say1(x)); const at = x.code === 'taken' && rows.find(r => r.f.name === 'username'); if (at) { at.input.focus(); tell(say1(x)); } } }
-    wait = false; act.textContent = button; act.disabled = !rows.every(good);
-  } }, rows.map(r => r.el), hint, act, below);
-  look(); requestAnimationFrame(() => { const r = rows.find(r => !r.input.value); if (r && e.isConnected && matchMedia('(pointer:fine)').matches) r.input.focus({ preventScroll: true }); }); return e;
+    wait = true; act.disabled = true; act.textContent = 'One moment'; holdKeys(); const mine = turn;
+    try { await done(Object.fromEntries(rows.map(r => [r.f.name, r.input.value]))); } catch (x) { if (mine === turn) fault(x.code ? x : new Trouble('busy')); }
+    if (document.activeElement === keys) keys.blur(); wait = false; act.textContent = button; act.disabled = !rows.every(good);
+  } }, h('div', { class: 'room' }, rows.map(r => r.el), hint), act, below);
+  look(); const first = rows.find(r => !r.input.value) || rows[0]; queueMicrotask(() => { if (e.isConnected) first.input.focus({ preventScroll: true }); }); return e; // within the tap, so an iPhone opens its keyboard
 }
-const nameField = value => ({ name: 'username', label: 'Username', auto: 'username', max: 20, value, test: v => NAME.test(v), tidy: v => v.toLowerCase().replace(/[\s.-]+/g, '_').replace(/[^a-z0-9_]/g, ''), hint: '3 to 20 letters, numbers or _' });
-const newField = label => ({ name: 'passcode', label, secret: true, auto: 'new-password', test: v => PASS.test(v), needs: [['8 characters', /.{8}/u], ['Capital letter', /\p{Lu}/u], ['Small letter', /\p{Ll}/u], ['Number', /\p{Nd}/u], ['Symbol', /[^\p{L}\p{M}\p{N}\s]/u]] });
-const oldField = label => ({ name: 'old', label, secret: true, auto: 'current-password' });
+const nameField = more => Object.assign({ name: 'username', label: 'Username', auto: 'username', max: 20, test: v => NAME.test(v), tidy: v => v.toLowerCase().replace(/[\s.-]+/g, '_').replace(/[^a-z0-9_]/g, '') }, more);
+const RULE = 'Use 8 or more characters.';
+const newField = label => ({ name: 'passcode', label, secret: true, auto: 'new-password', test: v => PASS.test(v) });
+const oldField = (label, name) => ({ name: name || 'old', label, secret: true, auto: 'current-password' });
+const codeField = { name: 'code', label: 'Access code', auto: 'one-time-code', caps: 'characters', max: 16, test: v => CODE.test(v.replace(/ /g, '')), tidy: v => spaced(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) };
 const spaced = c => c.replace(/(.{4})(?=.)/g, '$1 ');
 const link = (text, path) => h('button', { type: 'button', class: 'more', onclick: () => go(path) }, text);
-let askedName = ''; // typed on one page, ready on the next
+let draft = { username: '', code: '' }; // what earlier steps have settled. In memory only: a reload starts at the first step
 
 function drawProfile(sub) {
-  const page = (bar1, ...kids) => view.replaceChildren(bar1, h('div', { class: 'page' }, ...kids)), S = fresh() ? [] : up(me ? 'Account' : 'Settings', 'settings'), P = S; // always the same short step back
-  if (sub === 'code' && me && me.code) return drawCode(page, P);
+  const name = draft.username, first = path => { queueMicrotask(() => { location.replace('#/' + path); route(); }); };
+  if (sub === 'code' && me && me.code) return drawCode();
   if (!me) {
-    if (sub === 'in') return page(top1('Log in', P), form([Object.assign(nameField(askedName), { hint: '' }), Object.assign(oldField('Passcode'), { name: 'passcode' })], 'Log in', async v => { askedName = v.username; await begin(await ask('in', v)); toast('Welcome back'); go(''); }, link('Forgot passcode?', 'profile/reset'), fresh() && link('Sign up instead', 'profile')));
-    if (sub === 'reset') return page(top1('New passcode', P), form([Object.assign(nameField(askedName), { hint: '' }),
-      { name: 'code', label: 'Access code', auto: 'one-time-code', caps: 'characters', max: 16, hint: 'Enter the access code from your saved picture', test: v => CODE.test(v.replace(/ /g, '')), tidy: v => spaced(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) }, newField('New passcode')], 'Save passcode', async v => { await begin(await ask('reset', v)); go('profile/code'); }));
-    return page(top1('Sign up', S), form([nameField(askedName), newField('Passcode')], 'Sign up', async v => { askedName = v.username; await begin(await ask('make', v)); go('profile/code'); }, link('Log in instead', 'profile/in'), fresh() && skipIt()));
+    if (sub === 'in') return step('Welcome back', 'Your collections are waiting.', form([nameField({ value: name }), oldField('Passcode', 'passcode')], 'Log in', async v => { draft.username = v.username; await begin(await ask('in', v)); toast('Logged in'); go(''); }, link('Forgot passcode?', 'profile/reset'), link('Sign up instead', 'profile')));
+    // Forgot passcode: who, then the code, then the new passcode. Each one is checked before the next is asked.
+    if (sub === 'reset') return step('Find your account', 'Start with your username.', form([nameField({ value: name })], 'Next', async v => { await ask('who', v); draft = { username: v.username, code: '' }; go('profile/reset-code'); }));
+    if (sub === 'reset-code') return !name ? first('profile/reset') : step('Enter your access code', 'It is in the picture you saved at sign up.', form([nameField({ value: name, change: 'profile/reset' }), codeField], 'Next', async v => { await ask('check', v); draft.code = v.code; go('profile/reset-new'); }));
+    if (sub === 'reset-new') return !draft.code ? first('profile/reset') : step('Choose a new passcode', RULE, form([nameField({ value: name, change: 'profile/reset' }), newField('New passcode')], 'Save passcode', async v => { const r = await ask('reset', { username: name, code: draft.code, passcode: v.passcode }); draft = { username: name, code: '' }; await begin(r); go('profile/code'); }));
+    if (sub === 'choose') return !name ? first('profile') : step('Choose a passcode', RULE, form([nameField({ value: name, change: 'profile' }), newField('Passcode')], 'Sign up', async v => { try { await begin(await ask('make', v)); } catch (x) { if (x.code !== 'taken') throw x; toast(WORDS.taken); return go('profile'); } go('profile/code'); }));
+    return step('Choose a username', 'It is also the address of your page.', form([nameField({ value: name, hint: '3 to 20 letters, numbers or _', fine: v => SITE.slice(8) + v })], 'Next', async v => { await ask('free', v); draft = { username: v.username, code: '' }; go('profile/choose'); }, link('Log in instead', 'profile/in'), fresh() && skipIt()));
   }
-  if (sub === 'passcode') return page(top1('New passcode', P), form([oldField('Your passcode'), newField('New passcode')], 'Save passcode', async v => { const r = await ask('passcode', v, true), keep = me; signIn(r); me.version = keep.version; me.code = keep.code; keepMe(); toast('New passcode saved'); go('settings'); }));
-  if (sub === 'new-code') return page(top1('New access code', P), h('p', { class: 'lead' }, lines('You get a new picture. It takes the place of the one you have.')), form([oldField('Your passcode')], 'Get my new code', async v => { const r = await ask('code', v, true); me.code = r.code; keepMe(); go('profile/code'); }));
-  if (sub === 'delete') return page(top1('Delete account', P), h('p', { class: 'lead' }, lines('Your account and page are deleted. Your collections stay on this device.')), form([oldField('Your passcode')], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
+  if (sub === 'passcode') return step('Choose a new passcode', RULE, form([oldField('Your passcode now'), newField('New passcode')], 'Save passcode', async v => { const r = await ask('passcode', v, true), keep = me; signIn(r); me.version = keep.version; me.code = keep.code; keepMe(); toast('New passcode saved'); go('settings'); }));
+  if (sub === 'new-code') return step('Get a new access code', 'It takes the place of the one you have.', form([oldField('Your passcode')], 'Get my new code', async v => { const r = await ask('code', v, true); me.code = r.code; keepMe(); go('profile/code'); }));
+  if (sub === 'delete') return step('Delete your account', 'Your page goes too. Your collections stay.', form([oldField('Your passcode')], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
+  const page = (bar1, ...kids) => view.replaceChildren(bar1, h('div', { class: 'page' }, ...kids)), S = up(me ? 'Account' : 'Settings', 'settings');
   const full = db.collections.filter(c => c.items.length), any = full.some(c => c.pub);
   if (sub === 'page') return page(top1('My page', S), h('p', { class: 'lead' }, lines(full.length ? 'Choose what to show. Everyone with the link can see it.' : 'Your collections appear here once something is in them.')),
     h('div', { class: 'lines' }, full.map(c => mineRow(c.name, h('i', { class: 'switch' }), () => { c.pub = !c.pub; if (!c.pub) delete c.pub; save(); later(200); drawProfile('page'); }, { role: 'switch', 'aria-checked': String(!!c.pub) }))),
-    any && [h('p', { class: 'note url' }, SITE.slice(8) + me.username), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go('@' + me.username); } }, 'Open'), h('button', { class: 'btn', onclick: () => sharePage(me.username) }, 'Share'))]);
+    any && [h('p', { class: 'note url' }, SITE.slice(8) + me.username), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go('@' + me.username); } }, icon('out'), 'Open'), h('button', { class: 'btn', onclick: () => sharePage(me.username) }, icon('share'), 'Share'))]);
   if (sub === 'access') return page(top1('Manage account', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('New access code', icon('next'), () => go('profile/new-code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
   drawSettings();
 }
@@ -143,24 +164,28 @@ async function leaveProfile() { // only after everything is saved in the profile
 }
 
 /* ---------- the access code, as a picture ---------- */
+// Phones read the words in a picture: Photos finds it by "ApnaTube", and the full address in it opens with a tap.
 async function picture(name, code) {
-  try { await Promise.all(['500 84px Figtree', '600 60px Figtree', '400 34px Figtree'].map(f => document.fonts.load(f))); } catch {}
-  const c = h('canvas', { width: 1080, height: 1080, class: 'picture', role: 'img', 'aria-label': `ApnaTube. Username ${name}. Access code ${spaced(code)}` }), x = c.getContext('2d');
-  const text = (t, X, Y, size, weight, ink, right) => { x.font = `${weight} ${size}px Figtree, system-ui, sans-serif`; x.fillStyle = ink; x.textAlign = right ? 'right' : 'left'; while (x.measureText(t).width > 888) x.font = `${weight} ${size -= 4}px Figtree, system-ui, sans-serif`; x.fillText(t, X, Y); };
-  x.fillStyle = '#0A0A0A'; x.fillRect(0, 0, 1080, 1080); const box = (X, Y, w, t, r, a) => { x.globalAlpha = a; x.fillStyle = '#F5F5F5'; x.beginPath(); x.roundRect(X, Y, w, t, r); x.fill(); x.globalAlpha = 1; };
-  x.save(); x.translate(96, 100); x.scale(.23, .23); x.translate(-98, -120); box(98, 184, 26, 144, 13, .42); box(142, 154, 34, 204, 17, .7); box(194, 120, 220, 272, 46, 1);
+  try { await Promise.all(['500 72px Figtree', '600 60px Figtree', '400 44px Figtree'].map(f => document.fonts.load(f))); } catch {}
+  const c = h('canvas', { width: 1080, height: 681, class: 'picture', role: 'img', 'aria-label': `ApnaTube. Username ${name}. Access code ${spaced(code)}` }), x = c.getContext('2d');
+  const text = (t, X, Y, size, weight, ink) => { x.font = `${weight} ${size}px Figtree, system-ui, sans-serif`; x.fillStyle = ink; while (x.measureText(t).width > 888) x.font = `${weight} ${size -= 4}px Figtree, system-ui, sans-serif`; x.fillText(t, X, Y); };
+  x.fillStyle = '#0A0A0A'; x.fillRect(0, 0, 1080, 681); const box = (X, Y, w, t, r, a) => { x.globalAlpha = a; x.fillStyle = '#F5F5F5'; x.beginPath(); x.roundRect(X, Y, w, t, r); x.fill(); x.globalAlpha = 1; };
+  x.save(); x.translate(96, 66); x.scale(.23, .23); x.translate(-98, -120); box(98, 184, 26, 144, 13, .42); box(142, 154, 34, 204, 17, .7); box(194, 120, 220, 272, 46, 1);
   const play = new Path2D('M276 210v92l74-46z'); x.fillStyle = x.strokeStyle = '#0A0A0A'; x.lineWidth = 26; x.lineJoin = 'round'; x.fill(play); x.stroke(play); x.restore();
-  text('ApnaTube', 194, 153, 60, 600, '#F5F5F5'); text('Username', 96, 402, 34, 400, '#9C9C9C'); text(name, 96, 500, 84, 500, '#F5F5F5'); text('Access code', 96, 620, 34, 400, '#9C9C9C'); text(spaced(code), 96, 718, 84, 500, '#F5F5F5');
-  text('Use this code to set a new passcode.', 96, 786, 34, 400, '#9C9C9C'); text('apnatube.vercel.app', 96, 975, 34, 400, '#9C9C9C'); text('Keep this safe', 984, 975, 34, 400, '#9C9C9C', true); return c;
+  text('ApnaTube', 194, 119, 60, 600, '#F5F5F5'); text('Username', 96, 226, 44, 400, '#B5B5B5'); text(name, 96, 304, 72, 500, '#F5F5F5'); text('Access code', 96, 388, 44, 400, '#B5B5B5'); text(spaced(code), 96, 466, 72, 500, '#F5F5F5');
+  text('Forgot passcode? Use access code to reset', 96, 560, 44, 400, '#B5B5B5'); text(SITE.slice(0, -2), 96, 622, 48, 500, '#F5F5F5'); return c;
 }
-async function drawCode(page, P) {
+async function drawCode() {
   const mine = turn, name = me.username, spot = h('div', { class: 'spot' }), apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const saved = h('button', { class: 'btn save' }, apple ? 'Save or share' : 'Save picture'), give = h('button', { class: 'btn quiet save second', hidden: true }, 'Share'), doneB = h('button', { type: 'button', class: 'more', onclick: () => { if (me && me.code) { if (kept) { me.code = null; keepMe(); } } closeSettings(); } }, 'Done'); let kept = false;
-  page(top1('Access code', P), spot, h('p', { class: 'lead' }, lines('Save this picture. It lets you back in.')), saved, give, doneB);
-  const c = await picture(name, me.code); if (mine !== turn) return; spot.replaceChildren(c); const blob = await new Promise(ok => c.toBlob(ok, 'image/png')), f = new File([blob], `apnatube-${name}.png`, { type: 'image/png' }), can = !!(navigator.canShare && navigator.canShare({ files: [f] }));
-  const down = () => { download(f); kept = true; toast('Picture saved'); };
-  const share1 = async () => { try { await navigator.share({ files: [f] }); kept = true; } catch (e) { if (e.name !== 'AbortError') down(); } };
-  give.hidden = apple || !can; give.onclick = share1; saved.onclick = apple && can ? share1 : down;
+  const saved = h('button', { class: 'btn' }, icon('save'), 'Save'), give = h('button', { class: 'btn quiet' }, icon('share'), 'Share');
+  const kept = () => { if (me) { me.code = null; keepMe(); } }; // once it is safe, the code leaves this device
+  step('Save your access code', 'It helps if you forget your passcode.', h('div', { class: 'room' }, spot), h('div', { class: 'pair' }, give, saved), h('button', { type: 'button', class: 'more', onclick: closeSettings }, 'Continue'));
+  const c = await picture(name, me.code); if (mine !== turn) return; spot.replaceChildren(c); const blob = await new Promise(ok => c.toBlob(ok, 'image/png')), f = new File([blob], `ApnaTube access code ${name}.png`, { type: 'image/png' }), can = !!(navigator.canShare && navigator.canShare({ files: [f] }));
+  const down = () => { download(f); kept(); toast('Picture saved'); };
+  // Where a browser has no share menu, the picture is copied, ready to paste in a chat. An iPhone saves to Photos from its own menu.
+  const copy = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); kept(); toast('Picture copied'); } catch { down(); } };
+  const share1 = async () => { if (!can) return copy(); try { await navigator.share({ files: [f] }); kept(); } catch (e) { if (e.name !== 'AbortError') copy(); } };
+  give.onclick = share1; saved.onclick = apple && can ? share1 : down;
 }
 
 /* ---------- someone's page ---------- */
@@ -182,7 +207,7 @@ async function drawPublic(name) {
     // Someone new asks three things: what is this, can I have it, how do I keep it. The page answers them in that order, and videos play without asking anything.
     const next = h('button', null, 'Make your own ApnaTube'); next.onclick = () => go('');
     const keep = () => { if (!me) { next.textContent = 'Sign up to keep it on every device'; next.onclick = () => go('profile'); } };
-    view.replaceChildren(bar(title, null, share2), h('p', { class: 'sub top' }, 'The best of YouTube, curated by ' + name), ...guests.map(C => {
+    view.replaceChildren(bar(title, null, share2), h('p', { class: 'lead' }, 'The best of YouTube, curated by ' + name), ...guests.map(C => {
       const add = !own && h('button', { class: 'text' }), look = () => { const t = twin(C); add.disabled = !!t && C.items.every(i => holds(t, i)); add.textContent = add.disabled ? 'Added' : 'Add to mine'; };
       if (add) { look(); add.onclick = () => { addShared(C, look); look(); keep(); }; if (add.disabled) keep(); }
       return h('section', { class: 'shelf' }, h('div', { class: 'shelf-head' }, h('h2', null, C.name), h('span', { class: 'grow' }), add), h('div', { class: 'rail', tabindex: 0, 'aria-label': C.name }, C.items.map(i => card(C, i)))); }),

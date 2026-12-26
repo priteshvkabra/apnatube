@@ -239,7 +239,7 @@ function draw() {
   if (a === 'play' && col(b)) return openPlayer(b, c, d);
   if (a === 'play' && b && b[0] === '@') { turn++; $('tabs').hidden = true; return reopen(b); }
   shrink();
-  const C = a === 'c' && col(b); turn++;
+  const C = a === 'c' && col(b); turn++; onStep = false;
   if (a === 'add' || a === 'settings' || a === 'profile') { a === 'add' ? drawAdd() : a === 'settings' ? drawSettings() : drawProfile(b); tabs(a); return scrollTo(0, 0); }
   from = location.hash.replace(/^#\/?/, ''); here = C || null;
   if (a && a[0] === '@') { drawPublic(a.slice(1)); tabs(a); return scrollTo(0, places[from] || 0); }
@@ -364,7 +364,7 @@ function drawShelves() {
     db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Name one, then fill it with what you love.'), h('button', { class: 'btn', onclick: () => { addTo(); view.querySelector('.page .chip').click(); } }, 'New collection')));
 }
 function tabs(a) {
-  const plain = fresh() && !(a === 'add' || a === 'c' || a === 'collections'); document.body.classList.toggle('plain', plain); if (plain) return $('tabs').hidden = true; // someone new: no menu yet
+  const plain = onStep || (fresh() && !(a === 'add' || a === 'c' || a === 'collections')); document.body.classList.toggle('plain', plain); if (plain) return $('tabs').hidden = true; // someone new, or one step at a time: no menu
   const t = (name, ic, path, on) => h('button', { class: 'tab', 'aria-current': on ? 'page' : null, onclick: () => { if (on && from === path) return scrollTo({ top: 0, behavior: 'smooth' }); go(path); } }, icon(ic), h('span', null, name));
   $('tabs').hidden = false;
   $('tabs').replaceChildren(t('Home', 'home', '', !a), h('button', { class: 'tab plus' + (a === 'add' ? ' on' : ''), 'aria-label': 'Add', onclick: () => addTo(here && here.id) }, h('i', null, icon('plus'))), t('Collections', 'shelves', 'collections', a === 'collections' || (a === 'c' && !wideScreen.matches)), h('div', { id: 'mine' }));
@@ -467,10 +467,10 @@ const act = (ic, text, fn) => h('button', { class: 'act', onclick: fn }, icon(ic
 const pick = (ic, text, fn) => act(ic, text, () => { closeSheet(); fn(); });
 // Deleting asks first, in the menu that is already open. Cancel is under the finger, so a double tap deletes nothing. Undo follows.
 const goes = n => !n ? 'It is empty.' : n === 1 ? 'Its 1 video goes with it. It stays on YouTube.' : `Its ${n} videos go with it. They stay on YouTube.`;
-function askDelete(by, title, question, what, fn) {
+function askDelete(by, title, question, what, fn, verb = 'Delete') {
   const stop = h('button', { class: 'btn quiet', onclick: closeSheet }, 'Cancel');
   menu(by, title, h('p', { class: 'ask' }, question), h('p', { class: 'sub' }, lines(what)),
-    h('div', { class: 'pair' }, stop, h('button', { class: 'btn', onclick: () => { closeSheet(); fn(); } }, 'Delete')));
+    h('div', { class: 'pair' }, stop, h('button', { class: 'btn', onclick: () => { closeSheet(); fn(); } }, verb)));
   stop.focus();
 }
 
@@ -613,11 +613,11 @@ addEventListener('paste', e => {
 
 /* ---------- settings ---------- */
 // A fresh start: collections, progress, counts and settings, and the daily copy too. The numbers in 'gone' stay, so another open tab cannot bring it back.
-function deleteAll() {
+function resetAll() {
   if (now) closePlayer(); const old = JSON.stringify(db), look = document.documentElement.dataset.theme;
   const paint = t => { try { t ? localStorage.setItem('apnatube.theme', t) : localStorage.removeItem('apnatube.theme'); } catch {} t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; paintBar(); };
   replaceLibrary(blank()); only = null; paint(); try { for (const k of ['.copy', '.day', '.damaged']) localStorage.removeItem(KEY + k); } catch {}
-  toast('Everything deleted', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); paint(look); route(); }); go('');
+  toast('Everything reset', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); paint(look); route(); }); go('');
 }
 function drawSettings() {
   const cur = document.documentElement.dataset.theme || 'system', row = (name, value, fn, more) => h('button', Object.assign({ class: 'line', onclick: fn }, more), h('span', { class: 'grow' }, name), value);
@@ -641,7 +641,7 @@ function drawSettings() {
         if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) try { return await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return; }
         download(f); }),
       row('Restore a backup', icon('load'), () => file.click()),
-      row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Delete everything', 'Delete everything?', `Your collections, history and settings on this device${me ? ' and in your account' : ''}. If you may want them later, save a backup first.`, deleteAll)),
+      row('Reset everything', icon('fresh'), e => askDelete(e.currentTarget, 'Settings', 'Reset everything?', `All your collections, videos, playlists, history and settings are cleared${me ? ', here and in your account' : ''}. ${me ? 'Your username and passcode stay. ' : ''}Save a backup first if you may want them later.`, resetAll, 'Reset')),
       me && row('Log out', icon('out'), leaveProfile), file),
     h('p', { class: 'note' }, lines(me ? 'Your library and your place in each video are saved in your account. Only what you show on My page is seen by others.' : 'Your library stays on this device. A backup moves it to another one. We count visits, never what you watch.')), tabOnIPhone && !me && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
 }
