@@ -58,10 +58,12 @@ function merge(base, a, b) { // base: what both started from. a: this tab. b: th
   for (const k of ['last', 'manual', 'rate', 'theatre', 'loop']) if (!same(a[k], base[k])) out[k] = a[k];
   return out;
 }
+// The library was replaced while something plays: hold on to the same video in the new one.
+function reseat() { if (now) { const C = col(now.C.id), it = C && C.items.find(i => i.id === now.it.id); if (it) { now.C = C; now.it = it; } } }
 function together(t) {
   let base = blank(); try { if (lastRaw) base = Object.assign(blank(), JSON.parse(lastRaw)); } catch {}
   db = merge(base, db, t.d); lastRaw = t.raw; learnState();
-  if (now) { const C = col(now.C.id), it = C && C.items.find(i => i.id === now.it.id); if (it) { now.C = C; now.it = it; } }
+  reseat();
 }
 function save() {
   stamp(); const t = theirs(); if (t) together(t);
@@ -136,6 +138,11 @@ function undoable(text, change) {
   if (now) closePlayer();
   const before = JSON.stringify([db.collections, db.habit]); change(); save();
   toast(text, () => { if (now) closePlayer(); [db.collections, db.habit] = JSON.parse(before); save(); route(); });
+}
+function download(file) { const a = h('a', { href: URL.createObjectURL(file), download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+async function sendLink(title, url) { // a phone shares, a computer copies
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title, url }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
 }
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function clock(s) {
@@ -345,7 +352,7 @@ function drawHome() {
     hero ? feedCard(list[0], true) : '',
     gradually(h('div', { class: 'grid feed' }), list.slice(hero ? 1 : 0), x => feedCard(x)),
     any ? h('div', { class: 'end' }, h('p', null, 'You\u2019re all caught up.'), h('button', { onclick: () => addTo(only && only.id) }, 'Add something new you love'))
-      : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, lines('Paste its link. Your best of YouTube starts here.')), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, lines('On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.'))));
+      : h('div', { class: 'blank' }, h('b', null, 'Start with a video or playlist you love'), h('p', null, lines('Paste its link. Your best of YouTube starts here.')), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && !me && h('p', { class: 'tip' }, lines('On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.'))));
 }
 function drawShelves() {
   view.replaceChildren(
@@ -353,8 +360,8 @@ function drawShelves() {
     ...db.collections.map(c => h('section', { class: 'shelf' },
       h('button', { class: 'shelf-head', onclick: () => go('c/' + c.id) }, h('h2', null, c.name), icon('next')),
       c.items.length ? h('div', { class: 'rail', tabindex: 0, 'aria-label': c.name }, c.items.map(i => card(c, i, e => itemMenu(c, i, e.currentTarget))))
-        : h('button', { class: 'hint', onclick: () => addTo(c.id) }, 'Add the first video'))),
-    db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Name one, then fill it with videos you love.'), h('button', { class: 'btn', onclick: () => { addTo(); view.querySelector('.page .chip').click(); } }, 'New collection')));
+        : h('button', { class: 'hint', onclick: () => addTo(c.id) }, 'Add the first one'))),
+    db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Name one, then fill it with what you love.'), h('button', { class: 'btn', onclick: () => { addTo(); view.querySelector('.page .chip').click(); } }, 'New collection')));
 }
 function tabs(a) {
   const plain = fresh() && !(a === 'add' || a === 'c' || a === 'collections'); document.body.classList.toggle('plain', plain); if (plain) return $('tabs').hidden = true; // someone new: no menu yet
@@ -632,12 +639,11 @@ function drawSettings() {
         // Phones, and iPhone Home Screen apps most of all, handle a shared file better than a download.
         const f = new File([JSON.stringify(db)], 'apnatube-backup.json', { type: 'application/json' });
         if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) try { return await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return; }
-        const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })), download: 'apnatube-backup.json' });
-        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }),
+        download(f); }),
       row('Restore a backup', icon('load'), () => file.click()),
       row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Delete everything', 'Delete everything?', `Your collections, history and settings on this device${me ? ' and in your account' : ''}. If you may want them later, save a backup first.`, deleteAll)),
       me && row('Log out', icon('out'), leaveProfile), file),
-    h('p', { class: 'note' }, lines((me ? 'Your library is saved in your account. ' : 'Your library stays on this device. A backup moves it to another one. ') + 'We count visits, never what you watch.')), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
+    h('p', { class: 'note' }, lines(me ? 'Your library and your place in each video are saved in your account. Only what you show on My page is seen by others.' : 'Your library stays on this device. A backup moves it to another one. We count visits, never what you watch.')), tabOnIPhone && !me && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
 }
 const TAG = /^[\w-]+$/, isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function validBackup(d) {
@@ -685,8 +691,7 @@ function shrink() {
 }
 async function share() {
   const url = 'https://youtu.be/' + now.v;
-  if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: titleOf(now.v), url }); } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
+  sendLink(titleOf(now.v), url);
 }
 function wide() { db.theatre = !db.theatre; save(); pv.classList.toggle('theatre', db.theatre); }
 

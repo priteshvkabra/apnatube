@@ -1,7 +1,7 @@
 {
   "name": "ApnaTube",
   "short_name": "ApnaTube",
-  "description": "The best of YouTube, curated by you. Save the videos you love and play them all from one place. Free, no sign-up.",
+  "description": "The best of YouTube, curated by you. The videos and playlists you love, all in one place. Free.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

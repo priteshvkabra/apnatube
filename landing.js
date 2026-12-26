@@ -18,13 +18,13 @@ function art(name, cls) {
 // Three scenes, four seconds each: save it, play it, have it everywhere.
 function film() {
   const d = (cls, ...k) => h('div', { class: cls }, ...k), screen = (cls, ...names) => d('dev ' + cls, d('devbar'), d('devgrid', names.map(n => art(n))));
-  return h('div', { class: 'film', role: 'img', 'aria-label': 'A short film. Save a video you love, play it again and again, and have it on every device.' },
-    d('scene s1', d('film-pill', icon('play'), h('span', null, 'A video you love')), d('shelf1', h('span', { class: 'shelfname' }, 'Music'), d('slots', art('hills'), d('slot', art('dawn', 'drop')), art('leaf'))), h('p', null, 'Save the videos you love')),
+  return h('div', { class: 'film', role: 'img', 'aria-label': 'A short film. Add the videos and playlists you love, play them again and again, and find them on every device.' },
+    d('scene s1', d('film-pill', icon('play'), h('span', null, 'A video you love')), d('shelf1', h('span', { class: 'shelfname' }, 'Music'), d('slots', art('hills'), d('slot', art('dawn', 'drop')), d('many', art('leaf')))), h('p', null, 'Add the ones you love')),
     d('scene s2', d('tv', d('reel', art('dawn'), art('leaf')), d('line1', h('i'))), d('film-count', icon('repeat'), d('nums', d('film-strip', Array.from({ length: 11 }, (_, i) => h('b', null, String(i + 1))))), h('span', null, 'of 11')), h('p', null, 'Play, swipe and repeat them')),
     d('scene s3', d('devs', screen('mac', 'dawn', 'hills', 'leaf', 'wave'), screen('phone', 'dawn', 'hills')), h('p', null, 'Find them on every device')));
 }
 function drawLanding() {
   view.replaceChildren(h('header', { class: 'bar main' }, h('span', { class: 'mark' }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), h('button', { class: 'text login', onclick: () => go('profile/in') }, 'Log in')),
-    h('div', { class: 'land' }, h('div', { class: 'say' }, h('h1', null, 'Your favourite YouTube videos, all in one place'), h('button', { class: 'btn start', onclick: () => go('profile') }, 'Get started'), h('p', { class: 'sub' }, 'Free. No email or phone number.')), film()));
+    h('div', { class: 'land' }, h('div', { class: 'say' }, h('h1', null, 'Your favourite YouTube videos and playlists, all in one place'), h('button', { class: 'btn start', onclick: () => go('profile') }, 'Get started'), h('p', { class: 'sub' }, 'Free, no email or phone number needed')), film()));
 }
 const skipIt = () => h('button', { type: 'button', class: 'more', onclick: () => { try { localStorage.setItem(SKIP, '1'); } catch {} go(''); } }, 'Skip for now');

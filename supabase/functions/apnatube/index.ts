@@ -1,4 +1,4 @@
-// ApnaTube's sign-in. Passcodes are kept (hashed) by Supabase Auth, access codes (hashed) by the database. This only decides who may try, and how often.
+// ApnaTube's log in. Passcodes are kept (hashed) by Supabase Auth, access codes (hashed) by the database. This only decides who may try, and how often.
 const HOME = Deno.env.get('SUPABASE_URL')!, KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const APP = 'https://apnatube.vercel.app';
 const CORS = { 'Access-Control-Allow-Origin': APP, 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
@@ -43,7 +43,7 @@ async function open(login: string, pass: string) {
   if (r.status === 400 || r.status === 401 || r.status === 422) return null; throw new Stop('busy', 503);
 }
 async function setPass(id: string, pass: string) { const r = await call('/auth/v1/admin/users/' + id, 'PUT', { password: pass }); if (!r.ok) throw new Stop(r.status === 422 ? 'easy' : 'busy', r.status === 422 ? 400 : 503); }
-const others = (access: string) => call('/auth/v1/logout?scope=others', 'POST', undefined, access); // every other device has to sign in again
+const others = (access: string) => call('/auth/v1/logout?scope=others', 'POST', undefined, access); // every other device has to log in again
 async function signedIn(req: Request) {
   const pass = (req.headers.get('authorization') ?? '').replace(/^Bearer /i, ''); if (!pass || pass === KEY) throw new Stop('signed out', 401);
   const u = await call('/auth/v1/user', 'GET', undefined, pass); const me = u.ok && u.j?.id ? await db('find', { id: u.j.id }) : null; if (!me) throw new Stop('signed out', 401); return me;
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
       const login = crypto.randomUUID() + '@apnatube.invalid', code = newCode();
       const made = await call('/auth/v1/admin/users', 'POST', { email: login, password: pass, email_confirm: true, app_metadata: { app: 'apnatube' } });
       if (!made.ok) throw new Stop(made.status === 422 ? 'easy' : 'busy', made.status === 422 ? 400 : 503);
-      try { await db('make', { id: made.j.id, username: who, login, question: 'access code', answer: await hash(code) }); } catch (e) { await call('/auth/v1/admin/users/' + made.j.id, 'DELETE'); throw e; }
+      try { await db('make', { id: made.j.id, username: who, login, code: await hash(code) }); } catch (e) { await call('/auth/v1/admin/users/' + made.j.id, 'DELETE'); throw e; }
       return reply(200, { username: who, code, session: await open(login, pass) });
     }
     if (p.do === 'in') {
@@ -73,12 +73,12 @@ Deno.serve(async (req) => {
       const f = await db('find', { username: who }), s = f && pass ? await open(f.login, pass) : null; if (!s) throw new Stop('wrong', 401);
       await db('clear', { keys: [mine, all] }); return reply(200, { username: who, session: s });
     }
-    // The access code sets a new passcode. It works once: a new code comes back with it, and every other device signs in again.
+    // The access code sets a new passcode. It works once: a new code comes back with it, and every other device logs in again.
     if (p.do === 'reset') {
       let who = ''; try { who = username(p.username); } catch { throw new Stop('wrong code', 401); } const pass = passcode(p.passcode, who), code = readCode(p.code);
       await limit(['reset:' + ip, 20, HOUR]);
-      if (!code || !await db('answer_right', { username: who, answer: await hash(code) })) throw new Stop('wrong code', 401);
-      const f = await db('find', { username: who }), next = newCode(); await setPass(f.id, pass); await db('answer_set', { id: f.id, question: 'access code', answer: await hash(next) });
+      if (!code || !await db('code_right', { username: who, code: await hash(code) })) throw new Stop('wrong code', 401);
+      const f = await db('find', { username: who }), next = newCode(); await setPass(f.id, pass); await db('code_set', { id: f.id, code: await hash(next) });
       const s = await open(f.login, pass); if (s) await others(s.access);
       await db('clear', { keys: ['in:' + who, `in:${who}:${ip}`] }); return reply(200, { username: who, code: next, session: s });
     }
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
       const old = await open(me.login, String(p.old ?? '').slice(0, 200) || '-'); if (!old) throw new Stop('wrong', 401);
       await db('clear', { keys: ['old:' + me.id, 'old-day:' + me.id] });
       if (p.do === 'delete') { const r = await call('/auth/v1/admin/users/' + me.id, 'DELETE'); if (!r.ok) throw new Stop('busy', 503); return reply(200, { ok: true }); }
-      if (p.do === 'code') { await call('/auth/v1/logout?scope=local', 'POST', undefined, old.access); const code = newCode(); await db('answer_set', { id: me.id, question: 'access code', answer: await hash(code) }); return reply(200, { code }); }
+      if (p.do === 'code') { await call('/auth/v1/logout?scope=local', 'POST', undefined, old.access); const code = newCode(); await db('code_set', { id: me.id, code: await hash(code) }); return reply(200, { code }); }
       await setPass(me.id, pass); const s = await open(me.login, pass); if (s) await others(s.access); return reply(200, { username: me.username, session: s });
     }
     if (p.do === 'report') {
@@ -98,6 +98,6 @@ Deno.serve(async (req) => {
     throw new Stop('no');
   } catch (e) {
     if (e instanceof Stop) return reply(e.status, { error: e.code });
-    console.error('apnatube', (e as Error).message); return reply(500, { error: 'busy' }); // never a passcode or an answer in the log
+    console.error('apnatube', (e as Error).message); return reply(500, { error: 'busy' }); // never a passcode or a code in the log
   }
 });

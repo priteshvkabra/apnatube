@@ -47,7 +47,7 @@ async function exchange() {
   const agree = (d, version) => { base = d; me.version = version; keepMe(); try { localStorage.setItem(BASE, JSON.stringify(d)); } catch {} };
   const take = (data, version) => { // what another device saved, together with what I changed here
     const d = Object.assign(blank(), data); if (!validBackup(d)) return; const was = canon(db.collections); stamp(); db = merge(base, db, d); learnState();
-    if (now) { const C = col(now.C.id), it = C && C.items.find(i => i.id === now.it.id); if (it) { now.C = C; now.it = it; } }
+    reseat();
     agree(JSON.parse(JSON.stringify(d)), version); store0(); if (was !== canon(db.collections) && !busy()) route();
   };
   const r = await call('load', { known: me.version }); if (!me || me.username !== who) return false;
@@ -71,7 +71,7 @@ async function begin(r) {
 function store0() { try { const raw = JSON.stringify(db); localStorage.setItem(KEY, raw); lastRaw = raw; } catch {} if (wideScreen.matches) drawMine(); }
 
 /* ---------- pages ---------- */
-const WORDS = { offline: 'Connect to the internet and try again', busy: 'Please try again in a moment', wait: 'Please try again in a few minutes', taken: 'That name is taken. Try another one', username: '3 to 20 letters, numbers or _', rule: '8 characters, with a capital, a small letter, a number and a symbol',
+const WORDS = { offline: 'Check your internet and try again', busy: 'Please try again in a moment', wait: 'Please try again in a few minutes', taken: 'That username is taken. Try another one', username: '3 to 20 letters, numbers or _', rule: '8 characters, with a capital, a small letter, a number and a symbol',
   easy: 'Pick a passcode that is harder to guess', wrong: 'That does not match. Check it and try again', 'wrong code': 'That does not match. Check the username and code in your picture', 'signed out': 'Please log in again' };
 const say1 = e => WORDS[e && e.code] || WORDS.busy;
 const up = (name, path) => [h('button', { onclick: () => go(path) }, name), icon('next')];
@@ -113,16 +113,16 @@ function drawProfile(sub) {
     if (sub === 'in') return page(top1('Log in', P), form([Object.assign(nameField(askedName), { hint: '' }), Object.assign(oldField('Passcode'), { name: 'passcode' })], 'Log in', async v => { askedName = v.username; await begin(await ask('in', v)); toast('Welcome back'); go(''); }, link('Forgot passcode?', 'profile/reset'), fresh() && link('Sign up instead', 'profile')));
     if (sub === 'reset') return page(top1('New passcode', P), form([Object.assign(nameField(askedName), { hint: '' }),
       { name: 'code', label: 'Access code', auto: 'one-time-code', caps: 'characters', max: 16, hint: 'Enter the access code from your saved picture', test: v => CODE.test(v.replace(/ /g, '')), tidy: v => spaced(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) }, newField('New passcode')], 'Save passcode', async v => { await begin(await ask('reset', v)); go('profile/code'); }));
-    return page(top1('Sign up', S), form([nameField(askedName), newField('Passcode')], 'Sign up', async v => { askedName = v.username; await begin(await ask('make', v)); go('profile/code'); }, link('I already have an account', 'profile/in'), fresh() && skipIt()));
+    return page(top1('Sign up', S), form([nameField(askedName), newField('Passcode')], 'Sign up', async v => { askedName = v.username; await begin(await ask('make', v)); go('profile/code'); }, link('Log in instead', 'profile/in'), fresh() && skipIt()));
   }
   if (sub === 'passcode') return page(top1('New passcode', P), form([oldField('Your passcode'), newField('New passcode')], 'Save passcode', async v => { const r = await ask('passcode', v, true), keep = me; signIn(r); me.version = keep.version; me.code = keep.code; keepMe(); toast('New passcode saved'); go('settings'); }));
   if (sub === 'new-code') return page(top1('New access code', P), h('p', { class: 'lead' }, lines('You get a new picture. It takes the place of the one you have.')), form([oldField('Your passcode')], 'Get my new code', async v => { const r = await ask('code', v, true); me.code = r.code; keepMe(); go('profile/code'); }));
   if (sub === 'delete') return page(top1('Delete account', P), h('p', { class: 'lead' }, lines('Your account and page are deleted. Your collections stay on this device.')), form([oldField('Your passcode')], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
   const full = db.collections.filter(c => c.items.length), any = full.some(c => c.pub);
-  if (sub === 'page') return page(top1('My page', S), h('p', { class: 'lead' }, lines(full.length ? 'Choose what to show. Everyone with the link can see it.' : 'Your collections appear here once they have a video.')),
+  if (sub === 'page') return page(top1('My page', S), h('p', { class: 'lead' }, lines(full.length ? 'Choose what to show. Everyone with the link can see it.' : 'Your collections appear here once something is in them.')),
     h('div', { class: 'lines' }, full.map(c => mineRow(c.name, h('i', { class: 'switch' }), () => { c.pub = !c.pub; if (!c.pub) delete c.pub; save(); later(200); drawProfile('page'); }, { role: 'switch', 'aria-checked': String(!!c.pub) }))),
     any && [h('p', { class: 'note url' }, SITE.slice(8) + me.username), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go('@' + me.username); } }, 'Open'), h('button', { class: 'btn', onclick: () => sharePage(me.username) }, 'Share'))]);
-  if (sub === 'access') return page(top1('Passcode', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('New access code', icon('next'), () => go('profile/new-code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
+  if (sub === 'access') return page(top1('Manage account', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('New access code', icon('next'), () => go('profile/new-code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
   drawSettings();
 }
 const mineRow = (name, value, fn, more) => h('button', Object.assign({ class: 'line', onclick: fn }, more), h('span', { class: 'grow' }, name), value);
@@ -130,12 +130,11 @@ const mineRow = (name, value, fn, more) => h('button', Object.assign({ class: 'l
 function mineFirst() {
   if (!me) return [h('p', { class: 'lead' }, lines('Your collections on every device. And a page of your own to share.')), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: () => go('profile/in') }, 'Log in'), h('button', { class: 'btn', onclick: () => go('profile') }, 'Sign up'))];
   const n = db.collections.filter(c => c.pub && c.items.length).length;
-  return [h('p', { class: 'lead who' }, me.username), h('div', { class: 'lines' }, me.code && mineRow('Save your access code', icon('next'), () => go('profile/code')), mineRow('My page', [h('span', { class: 'val' }, n ? `${n} shown` : 'Private'), icon('next')], () => go('profile/page')), mineRow('Passcode', icon('next'), () => go('profile/access'))), h('h2', { class: 'part' }, 'Settings')];
+  return [h('p', { class: 'lead who' }, me.username), h('div', { class: 'lines' }, me.code && mineRow('Save your access code', icon('next'), () => go('profile/code')), mineRow('My page', [h('span', { class: 'val' }, n ? `${n} shown` : 'Private'), icon('next')], () => go('profile/page')), mineRow('Manage account', icon('next'), () => go('profile/access'))), h('h2', { class: 'part' }, 'Settings')];
 }
 async function sharePage(name) {
   if (me && me.username === name) await sync(); const url = SITE + name;
-  if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: name + ' on ApnaTube', url }); } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
+  sendLink(name + ' on ApnaTube', url);
 }
 async function leaveProfile() { // only after everything is saved in the profile. Then this device is clean for the next person.
   clearTimeout(soon); soon = null; if (!await sync() || canon(db) !== canon(JSON.parse(localStorage.getItem(BASE) || 'null'))) return toast('Connect to the internet to log out');
@@ -157,9 +156,9 @@ async function picture(name, code) {
 async function drawCode(page, P) {
   const mine = turn, name = me.username, spot = h('div', { class: 'spot' }), apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const saved = h('button', { class: 'btn save' }, apple ? 'Save or share' : 'Save picture'), give = h('button', { class: 'btn quiet save second', hidden: true }, 'Share'), doneB = h('button', { type: 'button', class: 'more', onclick: () => { if (me && me.code) { if (kept) { me.code = null; keepMe(); } } closeSettings(); } }, 'Done'); let kept = false;
-  page(top1('Access code', P), spot, h('p', { class: 'lead' }, lines('Save this picture. It always lets you back in.')), saved, give, doneB);
+  page(top1('Access code', P), spot, h('p', { class: 'lead' }, lines('Save this picture. It lets you back in.')), saved, give, doneB);
   const c = await picture(name, me.code); if (mine !== turn) return; spot.replaceChildren(c); const blob = await new Promise(ok => c.toBlob(ok, 'image/png')), f = new File([blob], `apnatube-${name}.png`, { type: 'image/png' }), can = !!(navigator.canShare && navigator.canShare({ files: [f] }));
-  const down = () => { const a = h('a', { href: URL.createObjectURL(blob), download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); kept = true; toast('Picture saved'); };
+  const down = () => { download(f); kept = true; toast('Picture saved'); };
   const share1 = async () => { try { await navigator.share({ files: [f] }); kept = true; } catch (e) { if (e.name !== 'AbortError') down(); } };
   give.hidden = apple || !can; give.onclick = share1; saved.onclick = apple && can ? share1 : down;
 }

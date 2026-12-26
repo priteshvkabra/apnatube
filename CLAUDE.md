@@ -6,7 +6,7 @@ Owner: Pritesh Vijay Kabra. Live: https://apnatube.vercel.app. A push to `main` 
 A personal YouTube library. Only what the owner chose is here, and it ends. Familiar like YouTube, never a downgrade, but calm.
 
 ## Rules that came from his feedback
-- Black and white app, pictures in full colour. Light lettering, never heavy bold.
+- Black and white app, pictures in full colour. Light lettering, never heavy bold. One type scale of 7 sizes, 3 weights and 3 corners, set once at the top of `style.css` (`--t1` to `--t7`). Never write a size anywhere else: `tests/app.py` fails if one appears.
 - No popup forms. Adding and settings are pages, menus open beside the button, names and counts change in place. Deleting asks first in the menu that is already open (`askDelete()`), then still has Undo.
 - No scrollbars, and no scroll on a page that fits.
 - A swipe moves through the collection: video, playlist, video. A playlist is one stop.
@@ -18,7 +18,8 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - A computer is not a stretched phone (his words: it "doesn't feel great"). From 960 wide: a menu on the left with the logo on top and the collections listed below, one left edge for everything, playlists in columns. The top line there is only the page's name (the menu shows the way), Home has no filter (the menu lists the collections), and a card is one size on every page (`--cols`).
 - Same relationship, same look and behaviour. Chosen is always filled with ink. A name with an arrow always opens. A card always has the three dots with the same menu.
 - Words on screen are simple and positive: what people can do, not what goes wrong. Every sentence starts on its own line (`lines()`), so no word of the next one is left alone at a line's end.
-- One word for one thing: always "delete", never "remove". "Add to Movies", then "Added to Movies".
+- Nothing in the app may contradict anything else in it. Before a release, read every sentence side by side: what is true with an account, what is true without one, videos and playlists both.
+- One word for one thing: always "delete", never "remove"; "add" for a video, "save" only for a backup, a picture or a passcode. "Add to Movies", then "Added to Movies".
 - A phone on its side: the video fills the screen with the logo and settings beside it. No lock and no brightness slider, though he wants both: YouTube forbids blocking any part of its player or changing its picture, and no website can change a phone's brightness. A lock was live for a short time and taken out for that.
 - Nothing on screen that he has to ask about. A weekly watching time was taken out for that, and nothing counts minutes.
 - The + is the one place to add: a link or a new collection. The owner always decides where a link goes, with the same buttons as the filter on Home. Chosen first: the collection they came from, then the one they added to last.

@@ -1,4 +1,4 @@
--- load() and server() as they run today.
+-- Asking another device. Dropped again in the next step.
 -- 'secrets.answer' holds the access code (hashed) and 'question' says so: the personal question was replaced before anyone had a profile.
 -- The table 'asks' and the doors ask, ticket, agree, refuse and used belong to an idea that was dropped. Nothing calls them.
 create table apnatube.asks (
