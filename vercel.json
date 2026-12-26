@@ -2,8 +2,20 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/@:name([^/]+)",
-      "destination": "/index.html"
+      "source": "/@:id([^/]+)",
+      "destination": "/api/card?kind=a&id=:id"
+    },
+    {
+      "source": "/@:id([^/]+)/:one",
+      "destination": "/api/card?kind=a&id=:id&one=:one"
+    },
+    {
+      "source": "/v/:id",
+      "destination": "/api/card?kind=v&id=:id"
+    },
+    {
+      "source": "/p/:id",
+      "destination": "/api/card?kind=p&id=:id"
     },
     {
       "source": "/:door(signin|login|signup|profile)",
@@ -50,5 +62,11 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/card.js": {
+      "includeFiles": "index.html",
+      "maxDuration": 10
+    }
+  }
 }

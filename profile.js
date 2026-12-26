@@ -77,7 +77,7 @@ const top1 = (title, ...path) => bar([...path.flat(), h('h1', null, title)]);
 let onStep = false; // tabs() keeps the menu away while this is true
 function step(title, sub, ...kids) {
   onStep = true; view.replaceChildren(h('header', { class: 'bar main' }, h('button', { class: 'mark', 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), gear(true)),
-    h('div', { class: 'step' }, h('h1', null, title), h('p', { class: 'lead' }, sub), ...kids));
+    h('div', { class: 'step' }, h('h1', null, title), h('p', { class: 'lead' }, flow(sub)), ...kids));
 }
 // The cursor is always in the box to fill in. A phone shuts its keyboard when that box goes away, so while a step is checked this unseen one keeps it open.
 let keys = null;
@@ -119,18 +119,19 @@ const spaced = c => c.replace(/(.{4})(?=.)/g, '$1 ');
 const link = (text, path, cls = 'more') => h('button', { type: 'button', class: cls, onclick: () => go(path) }, text);
 let draft = { username: '', code: '' }; // what earlier steps have settled. In memory only: a reload starts at the first step
 
-// A private collection hides all that is in it. In one that is shown, each video and playlist is shown until it is turned off.
-const seenOf = c => c.pub ? c.items.filter(i => !i.hide).length : 0, shows = c => { const n = seenOf(c), all = c.items.length; return !c.pub ? 'Private' : n === all ? 'All shown' : n ? `${n} of ${all} shown` : 'Nothing shown'; };
-const flip = (o, key, id) => { o[key] = !o[key]; if (!o[key]) delete o[key]; save(); later(200); drawProfile('page', id); };
+// Who sees a collection is one choice of three: only me, who has its link, or everyone on my page. In one that is not private, each video and playlist is shown until it is turned off.
+const WHO = ['Private', 'With a link', 'On my page'], whoOf = c => c.pub ? 2 : c.link ? 1 : 0, setWho = (c, k) => { delete c.pub; delete c.link; if (k) c[k === 2 ? 'pub' : 'link'] = true; };
+const open1 = c => c.items.filter(i => !i.hide).length, seenOf = c => c.pub ? open1(c) : 0, shows = c => { const n = open1(c), all = c.items.length; return !whoOf(c) ? WHO[0] : !n ? 'Nothing shown' : !c.pub ? WHO[1] : n === all ? 'All shown' : n ? `${n} of ${all} shown` : 'Nothing shown'; };
+const flip = (o, key, id) => { if (key === 'pub') setWho(o, o.pub ? 0 : 2); else { o[key] = !o[key]; if (!o[key]) delete o[key]; } save(); later(200); drawProfile('page', id); };
 const turn1 = (name, on, fn) => h('button', { class: 'line', role: 'switch', 'aria-checked': String(on), onclick: fn }, h('span', { class: 'grow' }, name), h('i', { class: 'switch' }));
 function drawProfile(sub, id) {
   const name = draft.username, first = path => { queueMicrotask(() => { location.replace('#/' + path); route(); }); };
   if (sub === 'code' && me) return drawCode();
   if (!me) {
-    if (sub === 'in') return step('Welcome back', 'Your collections are waiting.', form([nameField({ value: name }), oldField('Passcode', 'passcode', link('Forgot passcode?', 'profile/reset', 'more help'))], 'Log in', async v => { draft.username = v.username; await begin(await ask('in', v)); toast('Logged in'); go(''); }, link('Sign up instead', 'profile')));
+    if (sub === 'in') return step('Welcome back', 'Your collections are waiting.', form([nameField({ value: name }), oldField('Passcode', 'passcode', link('Forgot passcode?', 'profile/reset', 'more help'))], 'Log in', async v => { draft.username = v.username; await begin(await ask('in', v)); toast('Logged in'); const id = wish; wish = null; go(id && col(id) ? 'c/' + id : ''); }, link('Sign up instead', 'profile')));
     // Forgot passcode: who, then the code, then the new passcode. Each one is checked before the next is asked.
     if (sub === 'reset') return step('Find your account', 'Start with your username.', form([nameField({ value: name })], 'Next', async v => { await ask('who', v); draft = { username: v.username, code: '' }; go('profile/reset-code'); }));
-    if (sub === 'reset-code') return !name ? first('profile/reset') : step('Enter your access code', 'It is in the picture you saved.', form([nameField({ value: name, change: 'profile/reset' }), Object.assign({ help: h('p', { class: 'aid' }, lines('No picture? Open Account on a device where you are logged in, then Manage account.')) }, codeField)], 'Next', async v => { await ask('check', v); draft.code = v.code; go('profile/reset-new'); }));
+    if (sub === 'reset-code') return !name ? first('profile/reset') : step('Enter your access code', 'It is in the picture you saved.', form([nameField({ value: name, change: 'profile/reset' }), Object.assign({ help: h('p', { class: 'aid' }, flow('No picture? Open Account on a device where you are logged in, then Manage account.')) }, codeField)], 'Next', async v => { await ask('check', v); draft.code = v.code; go('profile/reset-new'); }));
     if (sub === 'reset-new') return !draft.code ? first('profile/reset') : step('Choose a new passcode', RULE, form([nameField({ value: name, change: 'profile/reset' }), newField('New passcode')], 'Save passcode', async v => { const r = await ask('reset', { username: name, code: draft.code, passcode: v.passcode }); draft = { username: name, code: '' }; await begin(r); me.renewed = true; keepMe(); go('profile/code'); }));
     if (sub === 'choose') return !name ? first('profile') : step('Choose a passcode', RULE, form([nameField({ value: name, change: 'profile' }), newField('Passcode')], 'Sign up', async v => { try { await begin(await ask('make', v)); } catch (x) { if (x.code !== 'taken') throw x; toast(WORDS.taken); return go('profile'); } go('profile/code'); }));
     return step('Choose a username', 'Use letters, numbers and underscores.', form([nameField({ value: name, fine: v => SITE.slice(8) + v })], 'Next', async v => { await ask('free', v); draft = { username: v.username, code: '' }; go('profile/choose'); }, link('Log in instead', 'profile/in'), fresh() && skipIt()));
@@ -139,9 +140,10 @@ function drawProfile(sub, id) {
   if (sub === 'delete') return step('Delete your account', 'Your page goes too. Your collections stay.', form([oldField('Your passcode', '', link('Forgot passcode?', 'profile/passcode', 'more help'))], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
   const page = (bar1, ...kids) => view.replaceChildren(bar1, h('div', { class: 'page' }, ...kids)), S = up(me ? 'Account' : 'Settings', 'settings');
   const full = db.collections.filter(c => c.items.length), any = full.some(seenOf), C = sub === 'page' && id && full.find(c => c.id === id);
-  if (C) return page(top1(C.name, up('My page', 'profile/page')), h('div', { class: 'lines' }, turn1('Show on my page', !!C.pub, () => flip(C, 'pub', id))),
-    C.pub ? [h('p', { class: 'note' }, lines('Everyone with the link sees what is on. Turn off what you want to keep to yourself.')), h('div', { class: 'lines' }, C.items.map(i => turn1([i.type === 'playlist' ? i.title : titleOf(i.yt), h('span', { class: 'sub' }, i.type === 'playlist' ? `Playlist, ${plural(i.ids.length, 'video')}` : about0(i.yt).by || 'Video')], !i.hide, () => flip(i, 'hide', id))))] : h('p', { class: 'note' }, 'Only you can see this collection.'));
-  if (sub === 'page') return page(top1('My page', S), h('p', { class: 'lead' }, lines(full.length ? 'Choose what to show. Everyone with the link can see it.' : 'Your collections appear here once something is in them.')),
+  if (C) return page(top1(C.name, up('My page', 'profile/page')), h('div', { class: 'seg who3', role: 'group', 'aria-label': 'Who can see it' }, WHO.map((t, k) => h('button', { 'aria-pressed': String(k === whoOf(C)), onclick: () => { setWho(C, k); save(); later(200); drawProfile('page', id); } }, t))),
+    h('p', { class: 'note' }, flow(['Only you can see this collection.', 'Anyone with its link can see it. It is not on your page.', 'Everyone who opens your page can see it. It has its own link too.'][whoOf(C)])),
+    whoOf(C) ? [open1(C) > 0 && h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go(pathOf(C)); } }, icon('out'), 'Open'), h('button', { class: 'btn', onclick: () => shareCollection(C) }, icon('share'), 'Share')), h('p', { class: 'note' }, 'Turn off what you want to keep to yourself.'), h('div', { class: 'lines' }, C.items.map(i => turn1([i.type === 'playlist' ? i.title : titleOf(i.yt), h('span', { class: 'sub' }, i.type === 'playlist' ? `Playlist, ${plural(i.ids.length, 'video')}` : about0(i.yt).by || 'Video')], !i.hide, () => flip(i, 'hide', id))))] : '');
+  if (sub === 'page') return page(top1('My page', S), h('p', { class: 'lead' }, flow(full.length ? 'Choose what to show. Everyone who opens your page can see it.' : 'Your collections appear here once something is in them.')),
     h('div', { class: 'lines' }, full.map(c => h('div', { class: 'line two' }, h('button', { class: 'grow', onclick: () => go('profile/page/' + c.id) }, h('span', null, c.name, icon('next')), h('span', { class: 'sub' }, shows(c))),
       h('button', { class: 'tap', role: 'switch', 'aria-checked': String(!!c.pub), 'aria-label': 'Show ' + c.name, onclick: () => flip(c, 'pub') }, h('i', { class: 'switch' }))))),
     any && [h('p', { class: 'note url' }, SITE.slice(8) + me.username), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go('@' + me.username); } }, icon('out'), 'Open'), h('button', { class: 'btn', onclick: () => sharePage(me.username) }, icon('share'), 'Share'))]);
@@ -151,9 +153,23 @@ function drawProfile(sub, id) {
 const mineRow = (name, value, fn, more) => h('button', Object.assign({ class: 'line', onclick: fn }, more), h('span', { class: 'grow' }, name), value);
 // The top of the one page about me. The settings follow below it.
 function mineFirst() {
-  if (!me) return [h('p', { class: 'lead' }, lines('Your collections on every device. And a page of your own to share.')), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: () => go('profile/in') }, 'Log in'), h('button', { class: 'btn', onclick: () => go('profile') }, 'Sign up'))];
+  if (!me) return [h('p', { class: 'lead' }, flow('Your collections on every device, and a page of your own to share.')), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: () => go('profile/in') }, 'Log in'), h('button', { class: 'btn', onclick: () => go('profile') }, 'Sign up'))];
   const n = db.collections.filter(seenOf).length;
   return [h('p', { class: 'lead who' }, me.username), h('div', { class: 'lines' }, me.code && mineRow('Save your access code', icon('next'), () => go('profile/code')), mineRow('My page', [h('span', { class: 'val' }, n ? `${n} shown` : 'Private'), icon('next')], () => go('profile/page')), mineRow('Manage account', icon('next'), () => go('profile/access'))), h('h2', { class: 'part' }, 'Settings')];
+}
+/* A collection has its own address inside my page. On my page: @name/my-talks, easy to read and to type. Only with a link: @name/my-talks.ID, and that end cannot be guessed.
+   Sharing a private one opens it to who has the link, and to nobody else: it does not come on the page. */
+const ownerOf = g => g.replace(/^@/, '').split(/[/.]/)[0], slug = t => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, ''); // the database makes the same words (page_one)
+function pathOf(c, name, among) { const words = slug(c.name), listed1 = among || db.collections.filter(x => seenOf(x)); return `@${name || me.username}/` + (words && listed1.some(x => x.id === c.id) && listed1.filter(x => slug(x.name) === words).length === 1 ? words : (words ? words + '.' : '') + c.id.split('.').pop()); }
+let wish = null; // a collection someone wanted to share before they had an account
+async function shareCollection(C) {
+  if (!me) { wish = C.id; toast('Sign up first, then share it'); return go('profile'); }
+  if (!open1(C)) return go('profile/page/' + C.id); const was = whoOf(C); if (!was) { setWho(C, 1); save(); }
+  const undo = () => { if (was) return; const c = col(C.id); if (c) { setWho(c, 0); save(); } };
+  if (!await sync()) { undo(); return toast('Connect to the internet to share it'); }
+  C = col(C.id); if (!C) return; // it may have come back from the server as a new copy
+  if (await sendLink(C.name, ROOT + pathOf(C), `${C.name}, on ApnaTube`, was ? undefined : 'Link copied. Anyone with it can see this collection') === false) undo();
+  if (/^#\/profile\/page\//.test(location.hash)) route();
 }
 async function sharePage(name) {
   if (me && me.username === name) await sync(); const url = SITE + name;
@@ -184,7 +200,7 @@ async function drawCode() {
   const kept = () => { if (me && me.code) { me.code = null; delete me.renewed; keepMe(); } }; // once it is saved, the code leaves this device
   // Three moments, three things to know: the first one, a new one in place of it, and looking at it again.
   const words = !me.code ? ['Your access code', 'It helps if you forget your passcode.'] : me.renewed ? ['Save your new access code', 'It replaces the one you had.'] : ['Save your access code', 'It helps if you forget your passcode.'];
-  step(...words, h('div', { class: 'room' }, spot), h('div', { class: 'pair' }, give, saved), me.code ? h('button', { type: 'button', class: 'more', onclick: closeSettings }, 'Continue')
+  step(...words, h('div', { class: 'room' }, spot), h('div', { class: 'pair' }, give, saved), me.code ? h('button', { type: 'button', class: 'more', onclick: () => { const id = wish; wish = null; id && col(id) ? go('c/' + id) : closeSettings(); } }, 'Continue')
     : h('button', { type: 'button', class: 'more', onclick: async e => { e.currentTarget.disabled = true; try { newOne((await ask('code', { fresh: true }, true)).code, mine); } catch (x) { if (mine === turn) { toast(say1(x)); route(); } } } }, 'Get a new access code')); // for when someone else saw the picture
   // Saved before: the server gives the same code again, to a device that is logged in.
   give.disabled = saved.disabled = true; let code = me.code; if (!code) try { const r = await ask('code', {}, true); if (r.renewed) return newOne(r.code, mine); code = r.code; } catch (e) { if (mine === turn) { toast(say1(e)); go('profile/access'); } return; }
@@ -200,29 +216,31 @@ async function drawCode() {
 /* What I see there stays theirs. Their collections live in 'guests', never in my library, and their ids start with @name, so the two can never be mixed.
    Watching there keeps my place in a video, like anywhere, but never changes what my own Home shows. */
 const pages = {}; let guests = [];
-const seat = (name, d) => { pages[name] = d; guests = d.collections.map(c => Object.assign({}, c, { id: `@${name}.${c.id}`, guest: '@' + name })); for (const c of d.collections) for (const id in c.videos) { const v = about0(id); if (!v.title) Object.assign(v, { title: c.videos[id].title, by: c.videos[id].by, at: Date.now() }); } };
-async function fetchPage(name) { if (!NAME.test(name)) return null; return send('/rest/v1/rpc/apnatube_page', { who: name }); }
+const seat = (name, d, one) => { pages[one ? name + '/' + one : name] = d; guests = [...guests.filter(c => c.shared), ...d.collections.map(c => Object.assign({}, c, { id: `@${name}.${c.id}`, guest: '@' + name + (one ? '/' + one : '') }))]; for (const c of d.collections) for (const id in c.videos) { const v = about0(id); if (!v.title) Object.assign(v, { title: c.videos[id].title, by: c.videos[id].by, at: Date.now() }); } };
+async function fetchPage(name, one) { if (!NAME.test(name)) return null; const which = one && one.split('.').pop(); return one ? TAG.test(which) ? send('/rest/v1/rpc/apnatube_collection', { who: name, which }) : null : send('/rest/v1/rpc/apnatube_page', { who: name }); }
 // A video on someone's page, opened by its address or after a reload: get the page first, then play.
 async function reopen(id) {
-  const name = id.slice(1).split('.')[0], at = location.hash; view.replaceChildren(bar(h('h1', null, name))); pv.hidden = true; view.hidden = false;
-  try { const d = await fetchPage(name); if (location.hash !== at) return; if (d) seat(name, d); } catch {} if (location.hash === at) guests.some(c => c.id === id) ? route() : location.replace('#/@' + name);
+  const [name, one] = id.slice(1).split('.'), at = location.hash; view.replaceChildren(bar(h('h1', null, name))); pv.hidden = true; view.hidden = false;
+  try { let d = await fetchPage(name), only1; if (!d || !d.collections.some(c => c.id === one)) { only1 = await fetchPage(name, one); d = only1 || d; } if (location.hash !== at) return; if (d) seat(name, d, only1 && one); } catch {} if (location.hash === at) guests.some(c => c.id === id) ? route() : location.replace('#/@' + name);
 }
 const twin = C => db.collections.find(c => sameName(c, C)), holds = (c, i) => c.items.some(x => x.type === i.type && x.yt === i.yt);
-async function drawPublic(name) {
-  name = name.toLowerCase(); const mine = turn, own = !!me && me.username === name, share2 = h('button', { class: 'icon', 'aria-label': 'Share this page', onclick: () => sharePage(name) }, icon('share')), title = h('h1', null, name);
+async function drawPublic(name, rest) {
+  name = name.toLowerCase(); const mine = turn, own = !!me && me.username === name, one = rest || '', key = one ? name + '/' + one : name, share2 = h('button', { class: 'icon', 'aria-label': 'Share this ' + (one ? 'collection' : 'page'), onclick: () => one ? sendLink(guests.find(c => !c.shared).name, SITE + key) : sharePage(name) }, icon('share')), title = h('h1', null, name);
   const paint = d => {
-    seat(name, d);
+    seat(name, d, one);
+    const all = C => { const t = twin(C), have = !!t && C.items.every(i => holds(t, i)); return !own && h('button', { class: 'text', disabled: have, onclick: () => addGuest(null, C) }, icon(have ? 'check' : 'plus'), have ? 'Added' : 'Add all'); }, one1 = (C, i) => { const c = card(C, i); if (!own) c.append(plus1(i)); return c; };
     // The same menu as everywhere, and the same plus: on one video, on a playlist, or on all of a collection. Where it goes is always asked on Add.
     const next = !me && h('button', { onclick: () => go(fresh() ? '' : 'profile') }, fresh() ? 'Make your own ApnaTube' : 'Sign up to keep yours on every device');
-    view.replaceChildren(bar(title, null, share2), h('p', { class: 'lead' }, 'The best of YouTube, curated by ' + name), ...guests.map(C => {
-      const t = twin(C), have = !!t && C.items.every(i => holds(t, i));
-      return h('section', { class: 'shelf' }, h('div', { class: 'shelf-head' }, h('h2', null, C.name), h('span', { class: 'grow' }), !own && h('button', { class: 'text', disabled: have, onclick: () => addGuest(null, C) }, icon(have ? 'check' : 'plus'), have ? 'Added' : 'Add all')),
-        h('div', { class: 'rail', tabindex: 0, 'aria-label': C.name }, C.items.map(i => { const c = card(C, i); if (!own) c.append(plus1(i)); return c; }))); }),
+    const theirs1 = guests.filter(c => !c.shared), C1 = one && theirs1[0], top = C1 ? top1(C1.name, d.more ? up(name, '@' + name) : []) : bar(title); top.lastChild.before(share2); if (C1) top.querySelector('.where').classList.add('path');
+    // One collection looks like my own: its name on top, its videos below. On the page each name opens it.
+    view.replaceChildren(top, ...(C1 ? [h('div', { class: 'shelf-head by' }, h('p', { class: 'sub' }, `${plural(tally(C1).all, 'video')}, curated by ${name}`), h('span', { class: 'grow' }), all(C1)), gradually(h('div', { class: 'grid' }), C1.items, i => one1(C1, i))]
+      : [h('p', { class: 'lead' }, 'The best of YouTube, curated by ' + name), ...theirs1.map(C => h('section', { class: 'shelf' }, h('div', { class: 'shelf-head' }, h('button', { class: 'shelf-head', onclick: () => go(pathOf(C, name, theirs1)) }, h('h2', null, C.name), icon('next')), h('span', { class: 'grow' }), all(C)),
+        h('div', { class: 'rail', tabindex: 0, 'aria-label': C.name }, C.items.map(i => one1(C, i)))))]),
       own ? '' : h('div', { class: 'end' }, next, next && h('br'), h('button', { class: 'soft', onclick: e => { e.currentTarget.disabled = true; ask('report', { username: name }).then(() => toast('Thank you. We will take a look'), x => toast(say1(x))); } }, 'Report this page'))); };
-  if (pages[name]) paint(pages[name]); else view.replaceChildren(bar(title));
-  let d = null, off = null; try { d = await fetchPage(name); } catch (e) { off = e; } if (mine !== turn) return;
-  if (d) { if (canon(d) !== canon(pages[name] || null)) paint(d); return; }
-  if (off && pages[name]) return; delete pages[name]; // no internet: what was loaded stays. Switched off by its owner: gone.
+  if (pages[key]) paint(pages[key]); else view.replaceChildren(bar(title));
+  let d = null, off = null; try { d = await fetchPage(name, one); } catch (e) { off = e; } if (mine !== turn) return;
+  if (d) { if (canon(d) !== canon(pages[key] || null)) paint(d); return; }
+  if (off && pages[key]) return; delete pages[key]; if (one && !off) { location.replace('#/@' + name); return route(); } // renamed or private now: the page is still there // no internet: what was loaded stays. Switched off by its owner: gone.
   view.replaceChildren(bar(title), h('div', { class: 'blank' }, h('b', null, off ? 'Almost there' : 'Nothing to show yet'), h('p', null, off ? say1(off) : 'This page opens once a collection is shown on it.'), h('button', { class: 'btn', onclick: () => off ? route() : go('') }, off ? 'Try again' : 'Open Home')));
 }
 // A plus on what is not mine yet, a tick once it is. The tick still opens Add, for another collection.

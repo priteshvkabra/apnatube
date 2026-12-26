@@ -2,6 +2,20 @@
 
 The newest is on top. Each release says what people can do now. What we tried and turned down is at the end, with the reason, so nobody builds it twice.
 
+## Release 22, 26 December 2026
+- **Play only the part you want.** Three dots, "Choose parts". Play the video, tap "Start here", tap "End here". Plus and minus change it by a second, or type the time. One video can have several parts. The whole video stays the normal way.
+- **Share only your part.** Someone who opens the link sees only that bit, without an account, and can still play the whole video. Several parts are one link and play one after another, or send one of them alone.
+- **Share one collection.** Three dots, Share. On your page its address is easy to read, like `/@name/my-talks`. A private one opens only for people with the link and does not come on your page. "My page" now has one choice for each collection: Private, With a link, On my page.
+- Share is the same everywhere: video, part, playlist, collection, page. Every link is an ApnaTube link.
+- A shared video shows its own picture and name on WhatsApp.
+- Turned down: YouTube's link for whole videos (not uniform), and the seconds written in the address (looked like code).
+- Parts come along on your page, when someone adds them, and when a playlist becomes single videos. Repeat counts full rounds of the parts.
+- On a computer the left menu becomes small and large with one button, like YouTube, and stays that way. While watching, the same button brings the menu beside the video.
+- On a computer Add is the first and only filled button of the menu.
+- Text on empty pages and in Settings reads from the left, line after line. Before, it was centred and broken after every sentence.
+- While watching, the video that plays has the same three dots as everywhere.
+- Fixed: screen readers said "YouTube video" instead of the name on the three dots of a new video.
+
 ## Release 21, 26 December 2026
 
 **Watching**

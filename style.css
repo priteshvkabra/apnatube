@@ -14,6 +14,7 @@
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scrollbar-width:none;background:var(--bg)}
 ::-webkit-scrollbar{display:none}
+p{text-wrap:pretty}
 body{background:var(--bg);color:var(--ink);font:400 var(--t3)/1.45 Figtree,system-ui,"Noto Sans Devanagari",sans-serif;overscroll-behavior-y:none;overflow-x:clip}
 button,input{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;padding:0;-webkit-user-select:none;user-select:none}
@@ -45,7 +46,7 @@ main{--side:16px;max-width:1720px;margin:0 auto;min-height:100dvh;
 .icon:disabled{opacity:.2;cursor:default}
 .text{min-height:44px;padding:0 12px;font-weight:500}
 h1{font-size:var(--t7);line-height:1.15;font-weight:500;letter-spacing:var(--tight);text-wrap:balance;overflow-wrap:anywhere}
-.sub{color:var(--soft);font-size:var(--t2);margin-top:5px}.one{display:block;text-wrap:balance}
+.sub{color:var(--soft);font-size:var(--t2);margin-top:5px}
 .head{padding:8px 0 24px}
 .begin{display:flex;align-items:center;justify-content:space-between;margin:18px -10px 0 0}
 
@@ -127,9 +128,10 @@ svg[data-solid]{fill:currentColor;stroke:none}
 .grip{width:44px;height:44px;display:grid;place-items:center;color:var(--soft);cursor:grab;flex:none}
 .row.lift{background:var(--card);border-radius:var(--r2);box-shadow:0 10px 30px var(--shade);z-index:3}
 
-.blank{padding:20vh 12px 0;text-align:center;max-width:330px;margin:0 auto}
-.blank b{display:block;font-size:var(--t6);font-weight:500;letter-spacing:var(--tight);margin-bottom:8px}
-.blank p{text-wrap:balance;color:var(--soft);margin-bottom:24px}
+/* An empty page is built like a sign up step: one column, one left edge, one thing to do. */
+.blank{max-width:400px;margin:0 auto;padding-top:12px}@media(min-width:760px){.blank{padding-top:5dvh}}
+.blank b{display:block;font-size:var(--t6);line-height:1.2;font-weight:500;letter-spacing:var(--tight);text-wrap:balance}
+.blank p{color:var(--soft);margin:8px 0 24px}.blank .btn{width:100%;min-height:54px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:500;transition:transform .12s}
 .btn:active{transform:scale(.97)}
 .btn svg{width:18px;height:18px}
@@ -184,6 +186,16 @@ svg[data-solid]{fill:currentColor;stroke:none}
   .theatre .stage>.screen{grid-column:1/-1;max-height:calc(100dvh - 170px);margin-bottom:4px}
   .theatre #p-queue{grid-row:2/span 2;padding-top:10px}
 }
+/* A video someone sent me: only that, in the middle. */
+@media(min-width:960px){.alone .stage{grid-template-columns:minmax(0,1fr);max-width:1040px;margin:0 auto}.alone #p-queue{grid-column:1;grid-row:auto}.alone #p-wide{display:none}}#player.alone .stage>#p-queue{padding:12px var(--side)}@media(min-width:960px){#player.alone .stage>#p-queue{padding:8px 0}}
+/* Parts of a video: which ones play, and choosing them. */
+.parting .tools,.parting #p-picks{display:none}@media(max-width:959px){.parting .below{display:none}} /* a phone needs the room for the parts, and the video was just chosen */
+.cuts{display:flex;align-items:center;gap:8px;max-width:100%;min-height:32px;margin-top:6px;text-align:left;color:var(--soft);font-size:var(--t2);font-variant-numeric:tabular-nums}.cuts span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cuts svg{width:18px;height:18px}.cuts svg:last-child:not(:first-child){width:15px;height:15px}
+.parts{padding:0 8px 16px}.parts .queue-head{justify-content:space-between;padding:0!important;min-height:56px}.parts .queue-head .btn{min-height:40px;padding:0 20px}.parts>.sub{margin:0 0 6px}
+.moment{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:60px}.moment .chip:disabled{color:var(--soft);cursor:default}.moment .chip{flex:none;width:112px;padding:0}
+.stepper{display:flex;align-items:center}.stepper .bare{flex:none;width:74px;text-align:center;font-variant-numeric:tabular-nums}.stepper .icon svg{width:20px;height:20px}.stepper .icon{color:var(--soft)}
+.span+.span{border-top:1px solid var(--line)}.span-head{display:flex;align-items:center;min-height:52px}.span-head .grow{display:flex;align-items:center;min-height:52px;text-align:left;font-variant-numeric:tabular-nums}.span-head .n{margin-right:10px;text-align:left}.span:not(.on) .span-head .grow{color:var(--soft)}.span-head .icon{color:var(--soft)}.span-head .icon:last-child{margin-right:0}.span-head svg{width:19px;height:19px}.span.on:not(:only-of-type){padding-bottom:6px}
+.part-acts{display:flex;justify-content:space-between;margin:8px 0 0 -4px}.part-acts .text{display:inline-flex;align-items:center;gap:8px;padding:0 4px}.part-acts svg{width:18px;height:18px}
 /* Small player. Its buttons sit above the video, never on it, and it stays at least 200 by 200 as YouTube asks. */
 #player.mini{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));left:auto;margin:0;padding:0;width:248px;min-height:0;background:var(--card);border-radius:var(--r3);overflow:hidden;box-shadow:0 14px 44px var(--shade);z-index:8}
 .mini .bar,.mini .below,.mini #p-queue{display:none}
@@ -210,6 +222,7 @@ svg[data-solid]{fill:currentColor;stroke:none}
 /* Menus */
 dialog{border:0;outline:0;color:var(--ink);background:var(--card);width:100%;max-width:none;margin:auto 0 0;border-radius:var(--r3) var(--r3) 0 0;max-height:80dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:18px 20px calc(12px + env(safe-area-inset-bottom))}
 dialog::backdrop{background:rgba(0,0,0,.45)}
+body:has(#player:not(.mini):not([hidden])) dialog::backdrop{background:none}body:has(#player:not(.mini):not([hidden])) dialog{box-shadow:0 -8px 40px var(--shade)} /* nothing may dim YouTube's player */
 dialog[open]{animation:rise .24s cubic-bezier(.2,.85,.25,1)}
 @keyframes rise{from{transform:translateY(28px);opacity:0}}
 .menu-title{color:var(--soft);font-size:var(--t2);padding-bottom:6px;overflow-wrap:anywhere}
@@ -244,7 +257,7 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:va
 .line svg{width:20px;height:20px;color:var(--soft)}
 .line .sub{display:block;margin-top:2px}.lines [role=switch].line{padding:12px 0}.two{gap:6px}.two>.grow{padding:12px 0;text-align:left}.two>.grow svg{display:inline-block;vertical-align:-3px;margin-left:4px;width:16px;height:16px}.two>.tap{flex:none;padding:12px 0 12px 10px;display:grid}
 .val{color:var(--soft)}
-.seg{display:flex;gap:8px;padding:14px 0 0}
+.seg{display:flex;gap:8px;padding:14px 0 0}.seg.who3{padding-top:10px}.seg.who3 button{flex:1;min-height:44px;padding:0 6px}.who3~.note{padding:14px 0 0}.who3~.lines{margin-top:4px}.shelf-head .shelf-head{min-width:0}.shelf-head.by{margin-bottom:10px}.shelf-head.by .sub{margin:0}
 .seg button{min-height:38px;padding:0 12px;white-space:nowrap;border-radius:var(--r2);background:var(--fill);font-weight:500;font-size:var(--t2)}
 .picks{display:flex;align-items:center;gap:2px;padding:0 0 12px;font-variant-numeric:tabular-nums;animation:rise .2s ease-out}
 .picks button{flex:none;min-width:44px;height:44px;padding:0 8px;border-radius:var(--r2);color:var(--soft)}
@@ -262,25 +275,38 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:va
 [aria-checked=true] .switch{background:var(--ink)}[aria-checked=true] .switch::after{transform:translateX(18px)}
 @media(max-width:359px){.pill{gap:5px;padding:0}.at{display:none}.steps .icon,#p-share{width:40px}}
 /* Laptops and up: the same three buttons move to the side. */
-#mine{display:none}.where.home h1{display:none}
+#mine,#fold{display:none}.where.home h1{display:none}
 /* A computer: a menu on the left with the logo on top and my collections below, one left edge for videos, and pages of one column in the middle, like sign up. */
 @media(min-width:960px){
   main{--side:24px;--menu:220px;--cols:3}
   #tabs{top:56px;right:auto;bottom:0;width:220px;height:auto;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;padding:8px 12px 16px;border:0;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
   .tab{flex:none;width:100%;height:auto;min-height:44px;flex-direction:row;justify-content:flex-start;gap:16px;padding:8px 12px;border-radius:var(--r2);font-size:var(--t2);line-height:1.3;color:var(--ink);text-align:left}
-  .tab:hover,.tab[aria-current],.tab.plus.on{background:var(--fill)}
+  .tab:hover,.tab[aria-current]{background:var(--fill)}
+  /* Add is the one filled button of the menu. On its own page it steps back: the filled one there is the page's own. */
+  .tab.plus{width:auto;align-self:flex-start;margin:4px 0 12px;padding:0 22px 0 14px;gap:10px;border-radius:99px;font-weight:500}.tab.plus,.tab.plus:hover{background:var(--ink);color:var(--bg)}.tab.plus.on{background:var(--fill);color:var(--ink)}
   .tab.plus::after{content:"Add"}#tabs .tab.plus i{width:23px;height:23px;background:none;color:inherit}
   #mine:not(:empty){display:block;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
   #mine .tab{color:var(--soft);min-height:40px;overflow-wrap:anywhere}#mine .tab span{min-width:0}#mine .tab[aria-current]{color:var(--ink)}
   #view{max-width:none;padding-left:calc(var(--menu) + var(--side))}
-  #view .mark{position:fixed;left:24px;top:6px;padding:0;z-index:8}#view .mark svg:last-child:not(:first-child){display:none}
-  #view .where{padding-left:10px}#view .where.home h1{display:block}
-  #view .bar.main+.filter{display:none}
-  #view .where h1:not(:only-child){margin:0}#view .where:not(.path):has(h1) button,#view .where:not(.path) button+svg{display:none} /* the menu already shows the way */
+  body:not(.plain) #fold{display:grid;position:fixed;left:14px;top:calc(6px + env(safe-area-inset-top));z-index:8}
+  :root:not([data-menu=small]) body:not(.plain) #view .mark{position:fixed;left:64px;top:6px;padding:0;z-index:8}:root:not([data-menu=small]) body:not(.plain) #view .mark svg:last-child:not(:first-child){display:none}
+  :root:not([data-menu=small]) body:not(.plain) #view .where{padding-left:10px}:root:not([data-menu=small]) body:not(.plain) #view .where.home h1{display:block}
+  :root:not([data-menu=small]) body:not(.plain) #view .bar.main+.filter{display:none}
+  :root:not([data-menu=small]) body:not(.plain) #view .where h1:not(:only-child){margin:0}:root:not([data-menu=small]) body:not(.plain) #view .where:not(.path):has(h1) button,:root:not([data-menu=small]) body:not(.plain) #view .where:not(.path) button+svg{display:none} /* the menu already shows the way */
+  /* Small: the picture with its name under it. The top line tells the way again, as on a tablet. */
+  :root[data-menu=small] body:not(.plain):not(.peek) #view{--menu:88px}
+  :root[data-menu=small] body:not(.plain) #view .bar{margin-left:calc(54px - var(--menu) - var(--side))}
+  :root[data-menu=small] body:not(.peek) #tabs{width:88px;padding:8px 4px}:root[data-menu=small] body:not(.peek) #mine{display:none}
+  :root[data-menu=small] body:not(.peek) .tab{flex-direction:column;justify-content:center;gap:5px;min-height:66px;padding:8px 0;font-size:var(--t1);text-align:center}
+  :root[data-menu=small] body:not(.peek) .tab.plus{align-self:stretch;margin:0;background:none;color:var(--ink)}:root[data-menu=small] body:not(.peek) #tabs .tab.plus i{width:42px;height:42px;background:var(--ink);color:var(--bg)}:root[data-menu=small] body:not(.peek) #tabs .tab.plus.on i{background:var(--fill);color:var(--ink)}
+  /* While watching: no menu, only its button. When it is opened the page moves over, so nothing lies on the video. */
+  #player:not(.mini) .bar{margin-left:30px}
+  .peek #player:not(.mini){padding-left:calc(220px + var(--side))}.peek #player:not(.mini) .bar{margin-left:-10px}.peek #player:not(.mini) .mark{position:fixed;left:64px;top:6px;padding:0;z-index:8}.peek #player:not(.mini) .mark svg:last-child:not(:first-child){display:none}.peek #player:not(.mini) .where{padding-left:10px}
   #view .grid{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}#view .rail .card{flex-basis:calc((100% - (var(--cols) - 1)*18px)/var(--cols))} /* a card is the same size on every page */
   #view .list:not(:has(.grip)){max-width:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));column-gap:32px}
   #view .begin{justify-content:flex-start;gap:10px}
 }
+@media(min-width:960px) and (max-width:1240px){.peek .stage{grid-template-columns:minmax(0,1fr)}.peek #p-queue{grid-column:1;grid-row:auto;max-height:none}}
 @media(min-width:1500px){main{--cols:4}}@media(min-width:1900px){main{--cols:5}}@media(min-width:2400px){main{--cols:6}}
 @media(min-width:760px){.needs-room #view{padding-bottom:320px}}
 /* A message never lies on YouTube's player: on a phone it comes from the top while the small player is there, and not at all over a video that fills the screen. */
@@ -294,9 +320,9 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:va
 *{scrollbar-width:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
 #player:not(.mini){padding-bottom:calc(20px + env(safe-area-inset-bottom))}
-@media(min-width:960px){#view{padding-bottom:28px}body:has(#tabs:not([hidden])) #toast{left:calc(50% + 110px);max-width:calc(100% - 260px)}}
+@media(min-width:960px){#view{padding-bottom:28px}body:has(#tabs:not([hidden])) #toast{left:calc(50% + 110px);max-width:calc(100% - 260px)}:root[data-menu=small] body:not(.peek):has(#tabs:not([hidden])) #toast{left:calc(50% + 44px)}}
 @media(hover:none){.tab:hover,.act:hover,dialog button.line:hover{background:none}}
-.blank .tip{margin:28px 0 0;font-size:var(--t2)}
+.blank .tip{margin:24px 0 0;font-size:var(--t2)}
 .page .filter{padding-top:14px;padding-bottom:4px}.chip svg{width:16px;height:16px;margin:0 5px 0 -3px}.chip:has(svg){display:inline-flex;align-items:center}
 .save{width:100%;margin-top:20px;padding:12px 24px;overflow-wrap:anywhere}
 .line .text{padding-right:0}
@@ -305,7 +331,7 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:va
 /* profile */
 .lead{font-size:var(--t4);color:var(--soft);padding-top:10px;text-wrap:pretty}
 .step{max-width:400px;margin:0 auto;padding-top:12px}.step .lead{min-height:38px}@media(max-width:374px){.step h1{font-size:var(--t6)}.step .lead{min-height:65px}}@media(min-width:760px){.step{padding-top:5dvh}}
-.form,.room{grid-template-columns:minmax(0,1fr)}.tells span{min-width:0;overflow-wrap:anywhere;text-wrap:balance}
+.form,.room{grid-template-columns:minmax(0,1fr)}.tells span{min-width:0;overflow-wrap:anywhere}
 .room{display:grid;gap:12px;align-content:start;min-height:263px}
 .keys{position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:var(--t4);pointer-events:none}.step .lead{overflow-wrap:anywhere}.step .pair{padding:0}
 .form{display:grid;gap:12px}.form,.step>.room{margin-top:24px}.form .save{margin-top:4px}.step>.pair{margin-top:16px}.step .btn{min-height:54px}.form .more{margin-top:0}.step>.more{margin-top:12px}
@@ -319,7 +345,7 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:va
 .part{font-size:var(--t4);font-weight:500;letter-spacing:var(--snug);margin-top:26px}.lines+.part{margin-top:30px}
 .spot{aspect-ratio:1.586;width:100%;border-radius:var(--r3);overflow:hidden;background:#0A0A0A;box-shadow:0 0 0 1px var(--stack)}.picture{width:100%;height:100%;display:block}
 .initial{width:28px;height:28px;border-radius:50%;background:var(--fill);color:var(--ink);display:grid;place-items:center;font:500 var(--t2)/1 Figtree,system-ui,sans-serif;text-transform:uppercase}.lines+.part,.pair+.part{margin-top:26px}.page>.pair{padding-top:16px}.url{padding-bottom:0;overflow-wrap:anywhere}
-.blank b{text-wrap:balance}
+
 .initial.dot{position:relative}.initial.dot::after{content:"";position:absolute;right:-1px;top:-1px;width:8px;height:8px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
 .where.path button{flex:none;overflow-wrap:normal}.where.path:has(svg) h1{flex:0 1 auto;min-width:0;overflow-wrap:normal;text-wrap:balance}.who{color:var(--ink);overflow-wrap:anywhere;font-size:var(--t6);letter-spacing:var(--tight);padding-bottom:4px}
 
@@ -327,8 +353,8 @@ input.title{width:100%;border:0;background:none;padding:0;outline:0;font-size:va
 .login{margin-left:auto;padding:0 10px}
 .plain #view{padding-bottom:20px}
 .land{display:flex;flex-direction:column;gap:clamp(18px,3.4dvh,34px);min-height:calc(100dvh - 92px - env(safe-area-inset-top) - env(safe-area-inset-bottom));justify-content:center}
-.say{display:contents}.say h1{order:1;font-size:clamp(25px,7.2vw,var(--t7));line-height:1.15;font-weight:500;letter-spacing:var(--tight);text-align:center;text-wrap:balance}
-.film{order:2}.start{order:3;width:100%;max-width:420px;margin:0 auto;min-height:54px;border-radius:99px;font-size:var(--t4)}.say .sub{order:4;text-align:center;margin-top:calc(-1*clamp(8px,1.8dvh,18px))}
+.say{display:contents}.say h1{order:1;font-size:clamp(25px,7.2vw,var(--t7));line-height:1.15;font-weight:500;letter-spacing:var(--tight);text-wrap:balance}
+.film{order:2}.start{order:3;width:100%;max-width:420px;margin:0 auto;min-height:54px;border-radius:99px;font-size:var(--t4)}.say .sub{order:4;margin-top:calc(-1*clamp(8px,1.8dvh,18px))}
 .film{position:relative;width:100%;max-width:min(520px,62dvh);margin:0 auto;aspect-ratio:4/3.1;border-radius:var(--r3);background:var(--fill);overflow:hidden;container-type:inline-size}
 .scene{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6cqw;padding:5cqw 6cqw 17cqw;opacity:0;animation:12s linear infinite both}.s1{animation-name:s1}.s2{animation-name:s2}.s3{animation-name:s3}
 .scene p{position:absolute;left:0;right:0;bottom:5.5cqw;text-align:center;font-size:max(14px,4.6cqw);font-weight:500;letter-spacing:var(--snug)}
@@ -343,5 +369,5 @@ svg.art{width:100%;height:auto;aspect-ratio:16/9;border-radius:2cqw;stroke:none}
 .devs{position:relative;width:84%;padding-right:9cqw}.dev{background:var(--bg);border:.9cqw solid var(--ink);border-radius:3cqw;padding:2.4cqw;overflow:hidden}.devbar{width:22%;height:1.4cqw;border-radius:1cqw;background:var(--ink);margin-bottom:2.4cqw}.devgrid{display:grid;gap:2cqw;grid-template-columns:1fr 1fr}.dev.phone{position:absolute;right:0;bottom:-4cqw;width:21cqw;border-radius:4cqw;box-shadow:0 0 0 1.4cqw var(--fill)}.phone .devgrid{grid-template-columns:1fr}.phone .devbar{width:40%}
 .dev .art{animation:pop 12s cubic-bezier(.3,1.2,.4,1) infinite both}@keyframes pop{0%,68%{transform:scale(.7);opacity:0}73%,100%{transform:none;opacity:1}}.phone .art{animation-name:pop2}@keyframes pop2{0%,72%{transform:scale(.7);opacity:0}77%,100%{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.film *{animation:none!important}.s3{opacity:1}}
-@media(max-height:460px),(min-width:760px){.land{flex-direction:row;align-items:center;justify-content:center;gap:clamp(28px,6vw,88px)}.say{display:flex;flex-direction:column;align-items:flex-start;flex:1 1 0;max-width:460px}.say h1{text-align:left;font-size:clamp(26px,4vw,50px)}.start{width:auto;padding:0 38px;margin:clamp(16px,3.4dvh,32px) 0 0}.say .sub{text-align:left;margin-top:14px}.film{flex:1 1 0;margin:0;max-width:min(580px,92dvh)}}
-@media(min-width:960px){.plain #view{padding-left:var(--side)}.plain #view .mark{position:static;padding-right:7px}.plain #view .bar:not(.main) .mark svg:last-child:not(:first-child){display:block}.plain #view .where{padding-left:0}.plain #view .land{max-width:1180px;margin:0 auto;min-height:calc(100dvh - 130px)}}
+@media(max-height:460px),(min-width:760px){.land{flex-direction:row;align-items:center;justify-content:center;gap:clamp(28px,6vw,88px)}.say{display:flex;flex-direction:column;align-items:flex-start;flex:1 1 0;max-width:560px}.say h1{font-size:clamp(26px,4vw,50px)}.start{width:auto;padding:0 38px;margin:clamp(16px,3.4dvh,32px) 0 0}.say .sub{margin-top:14px}.film{flex:1 1 0;margin:0;max-width:min(580px,92dvh)}}
+@media(min-width:960px){.plain #view{padding-left:var(--side)}.plain #view .land{max-width:1180px;margin:0 auto;min-height:calc(100dvh - 130px)}}

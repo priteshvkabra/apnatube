@@ -21,7 +21,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - A computer is not a stretched phone (his words: it "doesn't feel great"). From 960 wide: a menu on the left with the logo on top and the collections listed below, one left edge for page names and videos, playlists in columns. A page of one column (Add, settings, My page) is in the middle, like sign up: at the left it left half the screen blank. The top line there is only the page's name (the menu shows the way), Home has no filter (the menu lists the collections), and a card is one size on every page (`--cols`).
 - Same relationship, same look and behaviour. Chosen is always filled with ink. A name with an arrow always opens. A card always has the three dots with the same menu. On someone's page it has a plus instead, a tick once it is mine, and both open Add: where it goes is always asked, never decided. The menu is there too.
 - The small player never covers a main button (`room()`, `.under`), and no message ever lies on YouTube's player.
-- Words on screen are simple and positive: what people can do, not what goes wrong. Every sentence starts on its own line (`lines()`), so no word of the next one is left alone at a line's end.
+- Words on screen are simple and positive: what people can do, not what goes wrong. Text reads from the left and fills its line (`flow()`): a new line for every sentence, balanced and centred, was there before and looked "randomly broken". Only a short first word and the last two words are held together, so none is left alone. An empty page is built like a sign up step.
 - Nothing in the app may contradict anything else in it. Before a release, read every sentence side by side: what is true with an account, what is true without one, videos and playlists both.
 - One word for one thing: always "delete", never "remove"; "add" for a video, "save" only for a backup, a picture or a passcode. "Add to Movies", then "Added to Movies".
 - A phone on its side: the video fills the screen with the logo and settings beside it. No lock and no brightness slider, though he wants both: YouTube forbids blocking any part of its player or changing its picture, and no website can change a phone's brightness. A lock was live for a short time and taken out for that.
@@ -30,6 +30,14 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - "Play next video by itself" (`db.manual`) is one setting for the whole app, on purpose, not one per collection: a playlist always flows, and Repeat already stops a chant quietly. He had to ask what "Autoplay" meant, so that word is gone.
 - Settings has "Reset everything", for a blank slate here and in the account; username and passcode stay. "Delete" is for one thing, "reset" for all of it.
 - Nothing is cut, covered or past the edge. `tests/app.py` measures every page on six screens with the longest names.
+
+- Parts of a video (`cut` on the item: `[[start, end], ...]` in seconds, end 0 is the end of the video). The whole video is always the start. Choosing takes the place of the list, never a popup: play, "Start here", "End here", one tap is one second, a time can be typed. It is kept with Done and also when he just leaves. Parts belong to the item, so the same video can be whole elsewhere. Dragging YouTube's own line still reaches the whole video. Repeat counts a full round of the parts.
+- One part is open at a time while choosing, the finished ones are one line each with Share and delete (he asked how a phone looks with three parts and a fourth coming).
+- **Every Share gives a link of our own, and gives exactly what he sees.** `/@name`, `/@name/my-talks`, `/p/PLAYLIST`, `/v/VIDEO` and, for parts, one continuous code: the video's 11 letters with the parts right behind them (`coded()`, `readParts()`). He asked for that: seconds in the address looked like code, and a YouTube link for some things and ours for others was not uniform. All parts are in one link; each part can also be sent alone. Parts inside a playlist come behind its code (`listLink()`). A video's link holds everything, nothing is stored, nobody needs an account, and it does not tell which collection it was in.
+- Who sees a collection is one choice of three (`WHO`): Private, With a link (`link`), On my page (`pub`). On my page it has a clean address made from its name; only with a link its id is at the end, so nobody finds it by guessing. A name that changed leads to the page. Sharing a private one makes it "With a link", never "On my page".
+- `api/card.js` writes the title and picture of what is shared into the page, because WhatsApp does not run the app. If it fails, the page still opens.
+- The menu on a computer folds like YouTube's (three lines before the logo, remembered on the device as `apnatube.menu`). Small: icons with names, and Home shows its filter again because the menu no longer lists the collections. While watching there is none; the same button opens it beside the video, never on it (YouTube's rule). Add is its one filled button, first in the menu, and steps back on the Add page.
+- While watching, the row that plays has the same three dots as every card. No menu may open on YouTube's player, and nothing dims it.
 
 ## Profiles
 - Someone new lands on one page (`landing.js`): one line, a short film, one button, and Log in. No menu and no icons until he has started (`fresh()`): three buttons, a menu and a person icon at once confused people. "Get started" opens Sign up, and "Skip for now" is there. What was saved without an account goes into it. A link to someone's page opens straight to the videos.
@@ -42,9 +50,9 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - The access code picture: Share and Save side by side, always, each with its icon. "Continue" is under them from the start: one screen, never a second one after saving. It is named "ApnaTube access code name.png" and carries the full address, so a phone finds it by search and opens the link.
 - Passcode rule: 8 or more characters (`PASS`, page and server), and the server refuses the ones everybody tries first (`EASY`, only there). NIST SP 800-63B-4 and GOV.UK both advise against a forced mix. His first rule asked for a capital, a small letter, a number and a symbol; ticks, bars and three sentences were built to explain it and all felt weird, because the rule was the problem. The rule is the line under the heading (`RULE`), like every instruction, and nothing appears while typing. Tries are limited, so nobody can guess at speed.
 - Inside a collection that is shown, every video and playlist is shown until it is turned off (`hide: true`, `clean_items` leaves it out). A private collection hides all of it, whatever they say.
-- Every collection starts private. `pub: true` shows it on apnatube.vercel.app/@name. The database builds that page itself (`shown`), from names, videos and playlists only. Progress, counts and private names never leave the profile.
+- Every collection starts private. `pub: true` shows it on apnatube.vercel.app/@name, `link: true` only to who has its link (`shown.listed`, `page_one`). The database builds that page itself (`shown`), from names, videos and playlists only. Progress, counts and private names never leave the profile.
 - Signing out waits until everything is saved, then leaves the device clean. Another person's sign-in never takes in this library (`OF`).
-- Addresses: /@name, /signin, /signup, /profile (`vercel.json`). `index.html` names its files from the root (`/app.js`), so an address with a slash at the end works too.
+- Addresses: /@name, /@name/collection, /v/, /p/, /signin, /signup, /profile (`vercel.json`). `index.html` names its files from the root (`/app.js`), so an address with a slash at the end works too.
 
 ## How it is built
 Plain HTML, CSS and JavaScript. No build step. `app.js` has every screen, `landing.js` the first page, `profile.js` profiles, saving on every device and someone's page, `visits.js` the visitor count, `sw.js` offline use, `vercel.json` the security headers.
@@ -66,9 +74,9 @@ Plain HTML, CSS and JavaScript. No build step. `app.js` has every screen, `landi
 ## Before every release
 0. Write what changed in `CHANGELOG.md`, in his simple words: what people can do now, and what was turned down and why.
 1. `node release.mjs 2` (next number), or people get a mix of old and new files.
-2. `node tests/devices.mjs`, then `python3 tests/app.py`: every flow, on Safari's and Chrome's engines. YouTube is a stand-in there, so also play a real video on a phone.
+2. `node tests/devices.mjs`, `node tests/card.mjs`, then `python3 tests/app.py`: every flow, on Safari's and Chrome's engines. YouTube is a stand-in there, so also play a real video on a phone.
 3. If `og.png` changes, raise its `?v=` in `index.html`, or WhatsApp keeps the old one.
 
 ## Later, not now
-Favourite people and their pages. A link preview for each page.
+Favourite people and their pages.
 Agreed for then: Home stays the owner's own, everything is private until shown, no likes, comments or follower counts.

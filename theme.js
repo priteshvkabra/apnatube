@@ -1,5 +1,5 @@
 // Applies the chosen look before anything is drawn.
-try { const t = localStorage.getItem('apnatube.theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+try { const t = localStorage.getItem('apnatube.theme'); if (t) document.documentElement.dataset.theme = t; if (localStorage.getItem('apnatube.menu')) document.documentElement.dataset.menu = 'small'; } catch {}
 // If the app itself does not arrive, say so. Never an empty page.
 addEventListener('load', () => setTimeout(() => {
   const v = document.getElementById('view'), p = document.getElementById('player'); if (!v || v.children.length || !p.hidden) return;
