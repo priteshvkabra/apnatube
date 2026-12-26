@@ -77,7 +77,7 @@ const say1 = e => WORDS[e && e.code] || WORDS.busy;
 const up = (name, path) => [h('button', { onclick: () => go(path) }, name), icon('next')];
 const top1 = (title, ...path) => bar([...path.flat(), h('h1', null, title)]);
 // Everything about an account is done in steps: one question on the screen, one box, one button, and the answer checked before the next step.
-// No menu there, only the logo and the cross. Every step has the same frame (.room in style.css): heading, one line, username, a second box, button. Nothing moves from step to step.
+// No menu there, only the logo and the cross. Every step has the same frame (.room in style.css): heading, one line, username, a second box, help for that box, button. Nothing moves from step to step, and other ways to go are below the button.
 let onStep = false; // tabs() keeps the menu away while this is true
 function step(title, sub, ...kids) {
   onStep = true; view.replaceChildren(h('header', { class: 'bar main' }, h('button', { class: 'mark', 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube')), h('span', { class: 'grow' }), gear(true)),
@@ -94,7 +94,7 @@ function form(fields, button, done, ...below) {
     if (f.value) input.value = f.value;
     input.addEventListener('input', () => { if (f.tidy) { const at = input.selectionEnd === input.value.length, t = f.tidy(input.value); if (t !== input.value) { input.value = t; if (at) input.setSelectionRange(t.length, t.length); } } if (f.secret) side.hidden = !input.value; look(input); });
     input.addEventListener('focus', () => look(input));
-    return { f, input, el: h('div', { class: 'field' + (f.change ? ' set' : '') }, input, h('label', { for: id }, f.label), side) };
+    return { f, input, el: boxed(input, f.label, side, f.change) };
   });
   const act = h('button', { class: 'btn save', type: 'submit' }, button), good = r => (r.f.test || (v => v.length > 0))(r.input.value); let wait = false;
   const tell = (t, fine) => { hint.replaceChildren(...(fine ? [icon('check')] : []), h('span', null, t || '')); hint.classList.toggle('good', !!fine); };
@@ -107,50 +107,58 @@ function form(fields, button, done, ...below) {
     (name || rows[x.code === 'wrong' && rows[0].f.name === 'old' ? 0 : rows.length - 1]).input.focus(); tell(say1(x)); if (name && x.ideas.length) hint.append(h('div', { class: 'ideas' }, x.ideas.map(t => h('button', { type: 'button', class: 'chip', onclick: () => { name.input.value = t; look(name.input); act.focus(); } }, t))));
   };
   const e = h('form', { class: 'form', novalidate: true, onsubmit: async ev => {
-    ev.preventDefault(); const next = rows.find(r => !good(r)); if (next) return next.input.focus(); if (wait) return;
+    ev.preventDefault(); const next = rows.find(r => !good(r)); if (next) { next.input.focus(); return tell(next.input.value && next.f.short); } if (wait) return;
     wait = true; act.disabled = true; act.textContent = 'One moment'; holdKeys(); const mine = turn;
     try { await done(Object.fromEntries(rows.map(r => [r.f.name, r.input.value]))); } catch (x) { if (mine === turn) fault(x.code ? x : new Trouble('busy')); }
     if (document.activeElement === keys) keys.blur(); wait = false; act.textContent = button; act.disabled = !rows.every(good);
-  } }, h('div', { class: 'room' }, rows.map(r => r.el), hint), act, below);
+  } }, h('div', { class: 'room' }, rows.map(r => r.el), fields.map(f => f.help), hint), act, below);
   look(); const first = rows.find(r => !r.input.value) || rows[0]; queueMicrotask(() => { if (e.isConnected) first.input.focus({ preventScroll: true }); }); return e; // within the tap, so an iPhone opens its keyboard
 }
-const nameField = more => Object.assign({ name: 'username', label: 'Username', auto: 'username', max: 20, test: v => NAME.test(v), tidy: v => v.toLowerCase().replace(/[\s.-]+/g, '_').replace(/[^a-z0-9_]/g, '') }, more);
+const nameField = more => Object.assign({ name: 'username', label: 'Username', auto: 'username', max: 20, short: 'Make it 3 or more characters', test: v => NAME.test(v), tidy: v => v.toLowerCase().replace(/[\s.-]+/g, '_').replace(/[^a-z0-9_]/g, '') }, more);
 const RULE = 'Use 8 or more characters.';
-const newField = label => ({ name: 'passcode', label, secret: true, auto: 'new-password', test: v => PASS.test(v) });
-const oldField = (label, name) => ({ name: name || 'old', label, secret: true, auto: 'current-password' });
+const newField = label => ({ name: 'passcode', label, secret: true, auto: 'new-password', short: 'Make it 8 or more characters', test: v => PASS.test(v) });
+const oldField = (label, name, help) => ({ help, name: name || 'old', label, secret: true, auto: 'current-password' });
 const codeField = { name: 'code', label: 'Access code', auto: 'one-time-code', caps: 'characters', max: 16, test: v => CODE.test(v.replace(/ /g, '')), tidy: v => spaced(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) };
 const spaced = c => c.replace(/(.{4})(?=.)/g, '$1 ');
-const link = (text, path) => h('button', { type: 'button', class: 'more', onclick: () => go(path) }, text);
+const link = (text, path, cls = 'more') => h('button', { type: 'button', class: cls, onclick: () => go(path) }, text);
 let draft = { username: '', code: '' }; // what earlier steps have settled. In memory only: a reload starts at the first step
 
-function drawProfile(sub) {
+// A private collection hides all that is in it. In one that is shown, each video and playlist is shown until it is turned off.
+const seenOf = c => c.pub ? c.items.filter(i => !i.hide).length : 0, shows = c => { const n = seenOf(c), all = c.items.length; return !c.pub ? 'Private' : n === all ? 'All shown' : n ? `${n} of ${all} shown` : 'Nothing shown'; };
+const flip = (o, key, id) => { o[key] = !o[key]; if (!o[key]) delete o[key]; save(); later(200); drawProfile('page', id); };
+const turn1 = (name, on, fn) => h('button', { class: 'line', role: 'switch', 'aria-checked': String(on), onclick: fn }, h('span', { class: 'grow' }, name), h('i', { class: 'switch' }));
+function drawProfile(sub, id) {
   const name = draft.username, first = path => { queueMicrotask(() => { location.replace('#/' + path); route(); }); };
   if (sub === 'code' && me && me.code) return drawCode();
   if (!me) {
-    if (sub === 'in') return step('Welcome back', 'Your collections are waiting.', form([nameField({ value: name }), oldField('Passcode', 'passcode')], 'Log in', async v => { draft.username = v.username; await begin(await ask('in', v)); toast('Logged in'); go(''); }, link('Forgot passcode?', 'profile/reset'), link('Sign up instead', 'profile')));
+    if (sub === 'in') return step('Welcome back', 'Your collections are waiting.', form([nameField({ value: name }), oldField('Passcode', 'passcode', link('Forgot passcode?', 'profile/reset', 'more help'))], 'Log in', async v => { draft.username = v.username; await begin(await ask('in', v)); toast('Logged in'); go(''); }, link('Sign up instead', 'profile')));
     // Forgot passcode: who, then the code, then the new passcode. Each one is checked before the next is asked.
     if (sub === 'reset') return step('Find your account', 'Start with your username.', form([nameField({ value: name })], 'Next', async v => { await ask('who', v); draft = { username: v.username, code: '' }; go('profile/reset-code'); }));
     if (sub === 'reset-code') return !name ? first('profile/reset') : step('Enter your access code', 'It is in the picture you saved at sign up.', form([nameField({ value: name, change: 'profile/reset' }), codeField], 'Next', async v => { await ask('check', v); draft.code = v.code; go('profile/reset-new'); }));
     if (sub === 'reset-new') return !draft.code ? first('profile/reset') : step('Choose a new passcode', RULE, form([nameField({ value: name, change: 'profile/reset' }), newField('New passcode')], 'Save passcode', async v => { const r = await ask('reset', { username: name, code: draft.code, passcode: v.passcode }); draft = { username: name, code: '' }; await begin(r); go('profile/code'); }));
     if (sub === 'choose') return !name ? first('profile') : step('Choose a passcode', RULE, form([nameField({ value: name, change: 'profile' }), newField('Passcode')], 'Sign up', async v => { try { await begin(await ask('make', v)); } catch (x) { if (x.code !== 'taken') throw x; toast(WORDS.taken); return go('profile'); } go('profile/code'); }));
-    return step('Choose a username', 'It is also the address of your page.', form([nameField({ value: name, hint: '3 to 20 letters, numbers or _', fine: v => SITE.slice(8) + v })], 'Next', async v => { await ask('free', v); draft = { username: v.username, code: '' }; go('profile/choose'); }, link('Log in instead', 'profile/in'), fresh() && skipIt()));
+    return step('Choose a username', 'Use letters, numbers and underscores.', form([nameField({ value: name, fine: v => SITE.slice(8) + v })], 'Next', async v => { await ask('free', v); draft = { username: v.username, code: '' }; go('profile/choose'); }, link('Log in instead', 'profile/in'), fresh() && skipIt()));
   }
   if (sub === 'passcode') return step('Choose a new passcode', RULE, form([oldField('Your passcode now'), newField('New passcode')], 'Save passcode', async v => { const r = await ask('passcode', v, true), keep = me; signIn(r); me.version = keep.version; me.code = keep.code; keepMe(); toast('New passcode saved'); go('settings'); }));
-  if (sub === 'new-code') return step('Get a new access code', 'It takes the place of the one you have.', form([oldField('Your passcode')], 'Get my new code', async v => { const r = await ask('code', v, true); me.code = r.code; keepMe(); go('profile/code'); }));
+  // The code itself is kept nowhere: not here once saved, and only scrambled on the server. So asking for the picture again makes a new code.
+  if (sub === 'new-code') return step('Get your access code', 'A new picture replaces the old one.', form([oldField('Your passcode')], 'Get access code', async v => { const r = await ask('code', v, true); me.code = r.code; keepMe(); go('profile/code'); }));
   if (sub === 'delete') return step('Delete your account', 'Your page goes too. Your collections stay.', form([oldField('Your passcode')], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
   const page = (bar1, ...kids) => view.replaceChildren(bar1, h('div', { class: 'page' }, ...kids)), S = up(me ? 'Account' : 'Settings', 'settings');
-  const full = db.collections.filter(c => c.items.length), any = full.some(c => c.pub);
+  const full = db.collections.filter(c => c.items.length), any = full.some(seenOf), C = sub === 'page' && id && full.find(c => c.id === id);
+  if (C) return page(top1(C.name, up('My page', 'profile/page')), h('div', { class: 'lines' }, turn1('Show on my page', !!C.pub, () => flip(C, 'pub', id))),
+    C.pub ? [h('p', { class: 'note' }, lines('Everyone with the link sees what is on. Turn off what you want to keep to yourself.')), h('div', { class: 'lines' }, C.items.map(i => turn1([i.type === 'playlist' ? i.title : titleOf(i.yt), h('span', { class: 'sub' }, i.type === 'playlist' ? `Playlist, ${plural(i.ids.length, 'video')}` : about0(i.yt).by || 'Video')], !i.hide, () => flip(i, 'hide', id))))] : h('p', { class: 'note' }, 'Only you can see this collection.'));
   if (sub === 'page') return page(top1('My page', S), h('p', { class: 'lead' }, lines(full.length ? 'Choose what to show. Everyone with the link can see it.' : 'Your collections appear here once something is in them.')),
-    h('div', { class: 'lines' }, full.map(c => mineRow(c.name, h('i', { class: 'switch' }), () => { c.pub = !c.pub; if (!c.pub) delete c.pub; save(); later(200); drawProfile('page'); }, { role: 'switch', 'aria-checked': String(!!c.pub) }))),
+    h('div', { class: 'lines' }, full.map(c => h('div', { class: 'line two' }, h('button', { class: 'grow', onclick: () => go('profile/page/' + c.id) }, h('span', null, c.name, icon('next')), h('span', { class: 'sub' }, shows(c))),
+      h('button', { class: 'tap', role: 'switch', 'aria-checked': String(!!c.pub), 'aria-label': 'Show ' + c.name, onclick: () => flip(c, 'pub') }, h('i', { class: 'switch' }))))),
     any && [h('p', { class: 'note url' }, SITE.slice(8) + me.username), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go('@' + me.username); } }, icon('out'), 'Open'), h('button', { class: 'btn', onclick: () => sharePage(me.username) }, icon('share'), 'Share'))]);
-  if (sub === 'access') return page(top1('Manage account', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('New access code', icon('next'), () => go('profile/new-code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
+  if (sub === 'access') return page(top1('Manage account', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('Access code', icon('next'), () => go(me.code ? 'profile/code' : 'profile/new-code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
   drawSettings();
 }
 const mineRow = (name, value, fn, more) => h('button', Object.assign({ class: 'line', onclick: fn }, more), h('span', { class: 'grow' }, name), value);
 // The top of the one page about me. The settings follow below it.
 function mineFirst() {
   if (!me) return [h('p', { class: 'lead' }, lines('Your collections on every device. And a page of your own to share.')), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: () => go('profile/in') }, 'Log in'), h('button', { class: 'btn', onclick: () => go('profile') }, 'Sign up'))];
-  const n = db.collections.filter(c => c.pub && c.items.length).length;
+  const n = db.collections.filter(seenOf).length;
   return [h('p', { class: 'lead who' }, me.username), h('div', { class: 'lines' }, me.code && mineRow('Save your access code', icon('next'), () => go('profile/code')), mineRow('My page', [h('span', { class: 'val' }, n ? `${n} shown` : 'Private'), icon('next')], () => go('profile/page')), mineRow('Manage account', icon('next'), () => go('profile/access'))), h('h2', { class: 'part' }, 'Settings')];
 }
 async function sharePage(name) {
@@ -221,5 +229,5 @@ async function drawPublic(name) {
 function addShared(C, after1) { // a copy of my own. It joins my collection of the same name, without doubles, and Undo takes it out again.
   let to = twin(C); const t = Date.now(), made = !to, put = []; if (made) { to = { id: uid(), name: C.name, items: [] }; db.collections.unshift(to); }
   for (const i of C.items) if (!holds(to, i)) { const n = Object.assign(JSON.parse(JSON.stringify(i)), { id: uid(), added: t }); to.items.push(n); put.push(n.id); }
-  const id = to.id; save(); toast('Added to ' + to.name, () => { const c = db.collections.find(c => c.id === id); if (!c) return; c.items = c.items.filter(i => !put.includes(i.id)); if (made && !c.items.length) db.collections = db.collections.filter(x => x !== c); save(); after1(); });
+  const id = to.id; save(); toast('Added to ' + to.name, () => { takeBack(id, put, made); after1(); });
 }

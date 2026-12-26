@@ -7,7 +7,7 @@ const KEY = 'apnatube.v1';
 /* Two parts that must never mix.
    Could be shared one day: collections, and videos (title and channel only).
    Always private:           seen (progress and counts), at (place in a playlist), habit, last.
-   A collection is shown on my page only while its 'pub' is true. The database checks that too.
+   A collection is shown on my page only while its 'pub' is true, and in it everything but what has 'hide'. The database checks both.
    gone remembers what was deleted and when, so a second device can never bring it back. */
 const blank = () => ({ v: 1, collections: [], videos: {}, seen: {}, at: {}, habit: {}, gone: {}, last: null });
 let db = blank();
@@ -130,14 +130,19 @@ function logo() {
 const lines = t => t.split('. ').map((s, i, all) => h('span', { class: 'one' }, i < all.length - 1 ? s + '.' : s));
 let toastTimer;
 function toast(text, undo) {
-  const e = $('toast'); e.replaceChildren(text, undo ? h('button', { onclick: () => { e.classList.remove('show'); undo(); } }, 'Undo') : '');
-  e.classList.toggle('acts', !!undo); e.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('show'), undo ? 7000 : 2600);
+  const e = $('toast'), hide = () => e.classList.remove('show'); e.replaceChildren(h('span', null, text), undo ? h('button', { onclick: () => { hide(); undo(); } }, 'Undo') : '', undo ? h('button', { 'aria-label': 'Close', onclick: hide }, icon('close')) : '');
+  e.classList.toggle('acts', !!undo); e.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(hide, undo ? 7000 : 2600);
 }
 // Changes happen at once and can be taken back, so nothing has to ask "are you sure?"
 function undoable(text, change) {
   if (now) closePlayer();
   const before = JSON.stringify([db.collections, db.habit]); change(); save();
   toast(text, () => { if (now) closePlayer(); [db.collections, db.habit] = JSON.parse(before); save(); route(); });
+}
+// What was just added goes out again, and so does a collection made only for it. Anything done since then stays.
+function takeBack(id, put, made) {
+  const c = db.collections.find(c => c.id === id); if (!c) return; if (now && put.includes(now.it.id)) closePlayer();
+  c.items = c.items.filter(i => !put.includes(i.id)); if (made && !c.items.length) db.collections = db.collections.filter(x => x !== c); save();
 }
 function download(file) { const a = h('a', { href: URL.createObjectURL(file), download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 async function sendLink(title, url) { // a phone shares, a computer copies
@@ -240,7 +245,7 @@ function draw() {
   if (a === 'play' && b && b[0] === '@') { turn++; $('tabs').hidden = true; return reopen(b); }
   shrink();
   const C = a === 'c' && col(b); turn++; onStep = false;
-  if (a === 'add' || a === 'settings' || a === 'profile') { a === 'add' ? drawAdd() : a === 'settings' ? drawSettings() : drawProfile(b); tabs(a); return scrollTo(0, 0); }
+  if (a === 'add' || a === 'settings' || a === 'profile') { a === 'add' ? drawAdd() : a === 'settings' ? drawSettings() : drawProfile(b, c); tabs(a); return scrollTo(0, 0); }
   from = location.hash.replace(/^#\/?/, ''); here = C || null;
   if (a && a[0] === '@') { drawPublic(a.slice(1)); tabs(a); return scrollTo(0, places[from] || 0); }
   const it = C && c && C.items.find(i => i.id === c);
@@ -361,7 +366,7 @@ function drawShelves() {
       h('button', { class: 'shelf-head', onclick: () => go('c/' + c.id) }, h('h2', null, c.name), icon('next')),
       c.items.length ? h('div', { class: 'rail', tabindex: 0, 'aria-label': c.name }, c.items.map(i => card(c, i, e => itemMenu(c, i, e.currentTarget))))
         : h('button', { class: 'hint', onclick: () => addTo(c.id) }, 'Add the first one'))),
-    db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Name one, then fill it with what you love.'), h('button', { class: 'btn', onclick: () => { addTo(); view.querySelector('.page .chip').click(); } }, 'New collection')));
+    db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Name one, then fill it with what you love.'), h('button', { class: 'btn', onclick: () => { addTo(); $('f-name').focus(); } }, 'New collection')));
 }
 function tabs(a) {
   const plain = onStep || (fresh() && !(a === 'add' || a === 'c' || a === 'collections')); document.body.classList.toggle('plain', plain); if (plain) return $('tabs').hidden = true; // someone new, or one step at a time: no menu
@@ -476,22 +481,22 @@ function askDelete(by, title, question, what, fn, verb = 'Delete') {
 
 // Names are edited where they stand.
 function editTitle(value, done) {
-  const e = $('title'), input = h('input', { type: 'text', class: 'title', maxlength: 80, 'aria-label': 'Name', enterkeyhint: 'done' }); if (!e) return;
+  const e = $('title'), input = h('input', { type: 'text', class: 'title', maxlength: NAMED, 'aria-label': 'Name', enterkeyhint: 'done' }); if (!e) return;
   input.value = value; e.replaceWith(input); input.focus(); input.select(); let over = false;
   const end = keep => { if (over) return; over = true; const t = input.value.trim(); if (keep && t) { done(t); save(); } input.replaceWith(h('h1', { id: 'title' }, keep && t ? t : value)); };
   input.addEventListener('blur', () => end(true));
   input.addEventListener('keydown', k => { if (k.key === 'Enter') end(true); else if (k.key === 'Escape') { k.stopPropagation(); end(false); } });
 }
 // One quiet line for naming a new collection.
-function nameLine(done, hint) {
-  const input = h('input', { type: 'text', class: 'bare', maxlength: 80, placeholder: hint || 'Name', 'aria-label': 'New collection name', enterkeyhint: 'done' });
+const NAMED = 40; // the longest name a collection can be given
+function nameLine(done) {
+  const input = h('input', { type: 'text', class: 'bare', maxlength: NAMED, placeholder: 'Name', 'aria-label': 'New collection name', enterkeyhint: 'done' });
   const ok = h('button', { class: 'text', hidden: true, onclick: () => input.value.trim() && done(input.value.trim()) }, 'Save');
   input.addEventListener('input', () => { ok.hidden = !input.value.trim(); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); });
   return h('div', { class: 'line' }, icon('plus'), input, ok);
 }
-function newLine(done, first) {
-  if (first) return nameLine(done, 'Name your first collection');
+function newLine(done) {
   const b = h('button', { class: 'line', onclick: () => { const n = nameLine(done); b.replaceWith(n); n.querySelector('input').focus(); } }, icon('plus'), 'New collection'); return b;
 }
 
@@ -535,74 +540,80 @@ async function refresh(it) {
 /* ---------- adding ---------- */
 let into = null, waiting = '';
 function addTo(cid, text) { into = cid || null; waiting = text || ''; if (location.hash !== '#/add') return go('add'); const box = view.querySelector('input[type=url]'); if (waiting || !box) route(); else box.focus(); }
+// The same box as on the account pages: its name inside, one button at its end.
+const boxed = (input, label, side, set) => h('div', { class: 'field' + (set ? ' set' : '') }, input, h('label', { for: input.id }, label), side);
 function drawAdd() {
-  let whole = false, link = null, ready = null;
-  const input = h('input', { type: 'url', class: 'bare', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', placeholder: 'Paste a YouTube link', 'aria-label': 'YouTube link' });
-  const side = h('button', { class: 'text' }), found = h('div', { class: 'found', 'aria-live': 'polite' }), into2 = into || (here && here.id);
+  let whole = false, link = null, ready = null, reading = false, stuck = false, wait; // stuck: YouTube does not let this one be added
+  const input = h('input', { id: 'f-link', type: 'url', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', placeholder: ' ' });
+  const name = h('input', { id: 'f-name', type: 'text', maxlength: NAMED, autocomplete: 'off', enterkeyhint: 'done', placeholder: ' ' });
+  const side = h('button', { type: 'button', class: 'text' }), found = h('div', { class: 'found', 'aria-live': 'polite' }), reader = h('div', { class: 'reader' }), into2 = into || (here && here.id);
   const canPaste = !!(navigator.clipboard && navigator.clipboard.readText);
   const sideText = () => { side.textContent = input.value ? 'Clear' : 'Paste'; side.hidden = !input.value && !canPaste; };
   side.onclick = async () => { if (input.value) { input.value = ''; input.focus(); check(); } else try { input.value = await navigator.clipboard.readText(); check(); } catch { input.focus(); } };
-  // Where it goes: the same buttons as on Home, the chosen one filled. First where I came from, then where I added last.
-  const last = C => Math.max(C.made || 0, ...C.items.map(i => i.added || 0));
-  const order = [...db.collections].sort((a, b) => (b.id === into2) - (a.id === into2) || last(b) - last(a)); let chosen = order[0] || null;
-  const where = h('div'), act = h('div');
-  function drawAct() {
-    const in_ = ready && chosen && chosen.items.some(i => i.type === ready.type && i.yt === ready.yt);
-    act.replaceChildren(ready && chosen ? h('button', { class: 'btn save', disabled: in_, onclick: () => store(chosen) }, in_ ? `Already in ${chosen.name}` : `Add to ${chosen.name}`) : '');
+  // Where it goes: a box with the collection's name, filled already with where I came from, or where I added last. The row below is one choice: a new collection, or one I have. The chosen one is filled, whether tapped or typed.
+  // Read from top to bottom: the link, where it goes, what was found, the button. What is found has a place of its own height, so the button never moves.
+  const last = C => Math.max(C.made || 0, ...C.items.map(i => i.added || 0)), order = [...db.collections].sort((a, b) => (b.id === into2) - (a.id === into2) || last(b) - last(a)); if (order[0]) name.value = order[0].name;
+  const anew = h('button', { class: 'chip', onclick: () => { name.value = ''; typed(); name.focus(); } }, 'New collection'), tells = h('div', { class: 'tells', 'aria-live': 'polite' }), act = h('button', { class: 'btn save', onclick: press });
+  const chips = order.map(C => h('button', { class: 'chip', onclick: () => { name.value = C.name; typed(); } }, C.name));
+  const same = () => db.collections.find(c => c.name.trim().toLowerCase() === name.value.trim().toLowerCase()), typed = () => { tells.replaceChildren(); drawAct(); };
+  function drawAct() { // always there, and always says what it will do
+    const C = same(), to = C ? C.name : name.value.trim(), in_ = ready && C && C.items.some(i => i.type === ready.type && i.yt === ready.yt);
+    anew.setAttribute('aria-pressed', String(!C)); order.forEach((o, k) => chips[k].setAttribute('aria-pressed', String(o === C)));
+    act.disabled = !!in_ || reading || stuck; act.replaceChildren(...(reading || in_ ? [reading ? 'One moment' : `Already in ${to}`] : [icon('plus'), h('span', null, !input.value.trim() && to && !C ? 'Add collection' : to ? `Add to ${to}` : 'Add')]));
   }
-  function drawWhere(naming) {
-    if (naming || (ready && !order.length)) {
-      const line = nameLine(make, order.length ? 'Name your collection' : 'Name your first collection'), box = line.querySelector('input');
-      where.replaceChildren(line); if (naming) box.focus({ preventScroll: true });
-      box.addEventListener('blur', () => { if (!box.value.trim() && line.isConnected && (order.length || !ready)) drawWhere(); });
-    } else where.replaceChildren(h('div', { class: 'filter' }, h('button', { class: 'chip', onclick: () => drawWhere(true) }, icon('plus'), 'New collection'),
-      order.map(C => h('button', { class: 'chip', 'aria-pressed': String(C === chosen), onclick: e => { chosen = C; for (const b of where.querySelectorAll('[aria-pressed]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); drawAct(); } }, C.name))));
-    drawAct();
-  }
-  function make(name) {
-    let C = db.collections.find(c => c.name.toLowerCase() === name.toLowerCase());
-    if (!C) { C = { id: uid(), name, items: [] }; db.collections.unshift(C); save(); order.unshift(C); }
-    chosen = C; if (ready) return store(C); drawWhere(); input.focus();
+  function press() { // something missing: say what, and put the cursor there
+    const missing = (box, t) => { tells.replaceChildren(h('span', null, t)); box.focus(); }; let C = same();
+    const only = !input.value.trim() && !C && name.value.trim(); if (!only && !input.value.trim()) return missing(input, 'Paste a YouTube link first');
+    if (!only && !ready) return input.focus(); // the reason is already on screen
+    if (!name.value.trim()) return missing(name, 'Name your collection first');
+    const first = !C; if (first) db.collections.unshift(C = { id: uid(), name: name.value.trim(), items: [] });
+    const put = ready ? [Object.assign({ id: uid(), added: Date.now() }, ready)] : [], back = () => { const there = location.hash.split('/')[2] === C.id; takeBack(C.id, put.map(i => i.id), first); const to = there ? (db.collections.some(c => c.id === C.id) ? 'c/' + C.id : 'collections') : ''; to && location.hash !== '#/' + to ? go(to) : route(); };
+    C.items.push(...put); if (save() && (ready || first)) toast(ready ? 'Added to ' + C.name : 'Collection added', back); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    location.replace('#/c/' + C.id); route(); const c = [...view.querySelectorAll('.card')].pop(); if (c) c.scrollIntoView({ block: 'nearest' }); // where it went, with it in sight
   }
   const say = t => found.replaceChildren(h('p', { class: 'note' }, lines(t)));
   const out = (text, url) => h('a', { class: 'out', href: url, target: '_blank', rel: 'noopener' }, text);
   const how = () => found.replaceChildren(h('p', { class: 'note' }, 'In YouTube, tap Share, then Copy link.'), out('Open YouTube', 'https://www.youtube.com/'));
-  const store = to => {
-    let C = db.collections.find(c => c.id === to.id); if (!C) { C = to; db.collections.unshift(C); } // another tab may have saved meanwhile
-    if (!C.items.some(i => i.type === ready.type && i.yt === ready.yt)) {
-      C.items.push(Object.assign({ id: uid(), added: Date.now() }, ready));
-      if (save()) toast('Added to ' + C.name);
-      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    } else toast('Already in ' + C.name);
-    location.replace('#/' + from);
-  };
-  function offer(name, meta, picture) {
-    if (matchMedia('(pointer:coarse)').matches) input.blur(); // the keyboard would cover the collections
-    found.replaceChildren(picture, h('div', { class: 'cap' }, h('div', { class: 'name' }, name), h('div', { class: 'meta' }, meta)), both()); drawWhere();
+  // It can be seen in YouTube and still not be added here. So: what it is, why, and what works instead.
+  const cannot = (what, why) => { stuck = true; drawAct(); found.replaceChildren(h('b', null, what), h('p', { class: 'note' }, lines(why)), both() || out('Open in YouTube', link.list ? 'https://www.youtube.com/playlist?list=' + link.list : 'https://www.youtube.com/watch?v=' + link.video)); };
+  function offer(title, meta, picture) {
+    found.replaceChildren(h('div', { class: 'offer' }, picture, h('div', null, h('div', { class: 'name' }, title), h('div', { class: 'meta' }, meta))), both()); drawAct();
+    if (!name.value.trim()) name.focus({ preventScroll: true }); else if (matchMedia('(pointer:coarse)').matches) input.blur(); // the next empty box, or the keyboard goes and the button shows
   }
   const both = () => link.video && link.list ? h('div', { class: 'seg' }, [[false, 'This video'], [true, 'Whole playlist']].map(([w, t]) => h('button', { 'aria-pressed': String(whole === w), onclick: () => { if (whole !== w) { whole = w; check(); } } }, t))) : '';
   async function check() {
-    const mine = ++turn; ready = null; sideText(); found.replaceChildren(); if (!where.querySelector('input')) drawWhere(); else drawAct(); if (!input.value.trim()) return how();
+    const mine = ++turn; ready = null; reading = stuck = false; sideText(); found.replaceChildren(); reader.replaceChildren(); drawAct(); if (!input.value.trim()) return how();
     link = readLink(input.value);
     if (!link) { const words = input.value.trim(); say('That does not look like a YouTube link.'); if (!/^https?:|\.\w+\//i.test(words)) found.append(out(`Search YouTube for "${words}"`, 'https://www.youtube.com/results?search_query=' + encodeURIComponent(words))); return; }
     if (link.locked) return say('Watch Later, Liked videos and Mixes are private to your YouTube account. Use a public or unlisted link.');
+    reading = true; drawAct(); const done = () => { reading = false; reader.replaceChildren(); drawAct(); };
     if (link.list && (whole || !link.video)) {
-      const box = h('div', { class: 'screen' }); found.replaceChildren(box, h('p', { class: 'note' }, 'Reading the playlist'), both());
+      const box = h('div', { class: 'screen' }), info = about('playlist', link.list); reader.replaceChildren(box); found.replaceChildren(h('p', { class: 'note' }, 'Reading the playlist'), both());
       try {
-        const [ids, a] = await Promise.all([readPlaylist(link.list, box), about('playlist', link.list)]); if (mine !== turn) return;
-        ready = { type: 'playlist', yt: link.list, title: a.title || 'YouTube playlist', by: a.by || '', ids };
-        offer(ready.title, plural(ids.length, 'video') + (ids.length >= 200 ? ', the most YouTube shares' : ''), h('div', { class: 'stack' }, thumb(ids[0], 0, { big: true, plain: true })));
-      } catch (e) { if (mine === turn) say(e.message === 'offline' ? 'Could not reach YouTube. Check your internet and try again.' : 'Could not read this playlist. It may be private or empty.'); }
+        // YouTube says at once when a playlist may not play elsewhere. Then its player gets three more seconds, not ten.
+        const no = info.then(a => new Promise((_, stop) => { if (a.blocked || a.missing) setTimeout(() => stop(new Error('kept')), 3000); }));
+        const ids = await Promise.race([readPlaylist(link.list, box), no]), a = await info; if (mine !== turn) return;
+        ready = { type: 'playlist', yt: link.list, title: a.title || 'YouTube playlist', by: a.by || '', ids }; done();
+        offer(ready.title, plural(ids.length, 'video') + (ids.length >= 200 ? ', the most YouTube shares' : ''), h('div', { class: 'stack' }, thumb(ids[0], 0, { plain: true })));
+      } catch (e) {
+        const a = await info; if (mine !== turn) return; done();
+        if (e.message === 'offline') say('Could not reach YouTube. Check your internet and try again.');
+        else if (a.missing) cannot('This playlist was not found', 'It may be private or deleted.');
+        else if (!a.blocked) cannot('YouTube did not share this playlist', 'It may be empty or private. You can still add its videos one by one.');
+        else cannot('This playlist plays only on YouTube', 'Its owner does not share it with other apps. You can still add its videos one by one.');
+      }
     } else {
-      const a = await about('video', link.video); if (mine !== turn) return;
-      if (a.missing) return say('This video was not found.');
-      if (a.blocked) return say('This video is private, or its owner does not let it play outside YouTube.');
+      const a = await about('video', link.video); if (mine !== turn) return; done();
+      if (a.missing) return cannot('This video was not found', 'It may be private or deleted.');
+      if (a.blocked) return cannot('This video plays only on YouTube', 'Its owner does not share it with other apps.');
       if (a.title) Object.assign(about0(link.video), { title: a.title, by: a.by, at: Date.now() });
-      ready = { type: 'video', yt: link.video }; offer(titleOf(link.video), a.by || '', thumb(link.video, 0, { big: true, plain: true }));
+      ready = { type: 'video', yt: link.video }; offer(titleOf(link.video), a.by || '', thumb(link.video, 0, { plain: true }));
     }
   }
-  let wait; input.addEventListener('input', () => { clearTimeout(wait); whole = false; sideText(); wait = setTimeout(check, 200); });
-  view.replaceChildren(inside('Add'), h('div', { class: 'page' }, h('div', { class: 'line-in' }, input, side), where, found, act)); drawWhere();
+  // A changed link lets go of the earlier one at once, so a late answer can never show, or add, the wrong video.
+  input.addEventListener('input', () => { clearTimeout(wait); turn++; ready = null; reading = stuck = whole = false; tells.replaceChildren(); drawAct(); sideText(); wait = setTimeout(check, 200); }); name.addEventListener('input', typed);
+  for (const b of [input, name]) b.addEventListener('keydown', e => { if (e.key === 'Enter' && !act.disabled) press(); });
+  view.replaceChildren(inside('Add'), h('div', { class: 'page adding' }, boxed(input, 'YouTube link', side), boxed(name, 'Collection'), h('div', { class: 'under' }, chips.length > 0 && h('div', { class: 'filter' }, anew, chips), tells, found), act, reader)); drawAct();
   into = null; if (waiting) { input.value = waiting; waiting = ''; check(); } else { sideText(); how(); scrollTo(0, 0); input.focus({ preventScroll: true }); }
 }
 // Paste a link anywhere and it is ready to save.
