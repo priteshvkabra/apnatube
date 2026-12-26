@@ -32,7 +32,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Passcode rule, on the page and on the server: 8 or more characters, with a capital, a small letter, a number and a symbol (`PASS`, his choice). Each part gets a tick as it is typed.
 - Every collection starts private. `pub: true` shows it on apnatube.vercel.app/@name. The database builds that page itself (`shown`), from names, videos and playlists only. Progress, counts and private names never leave the profile.
 - Signing out waits until everything is saved, then leaves the device clean. Another person's sign-in never takes in this library (`OF`).
-- Addresses: /@name, /signin, /signup, /profile (`vercel.json`).
+- Addresses: /@name, /signin, /signup, /profile (`vercel.json`). `index.html` names its files from the root (`/app.js`), so an address with a slash at the end works too.
 
 ## How it is built
 Plain HTML, CSS and JavaScript. No build step. `app.js` has every screen, `profile.js` profiles, saving on every device and someone's page, `visits.js` the visitor count, `sw.js` offline use, `vercel.json` the security headers.

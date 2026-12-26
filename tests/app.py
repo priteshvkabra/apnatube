@@ -7,6 +7,9 @@ import threading,functools
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 class Q(SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
+    def do_GET(self):
+        if re.match(r'^/(@[^/]+|%40[^/]+|signin|login|signup|profile)/?$',self.path): self.path='/index.html'
+        return super().do_GET()
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1",8792),functools.partial(Q,directory=str(__import__("pathlib").Path(__file__).resolve().parent.parent))).serve_forever,daemon=True).start()
 import json,re,sys,subprocess,time
 from playwright.sync_api import sync_playwright
@@ -439,6 +442,16 @@ with sync_playwright() as p:
         A.evaluate("sync()"); W(A,300); A.evaluate("go('profile')"); W(A,200); fill(A,username='someone_else',passcode='Yellow-boat-3'); A.click('.form .save'); W(A); ok("another person's profile never takes this library",sv.P['someone_else']['d'] is None or sv.P['someone_else']['d']['collections']==[],sv.P['someone_else'])
         B.evaluate("go('profile/delete')"); W(B,200); fill(B,old='Red-kite-905'); B.click('.form .save'); W(B); ok('delete profile: gone from the server, collections stay here','pritesh_kabra' not in sv.P and names(B)==kept and not B.evaluate('!!me'))
         ok('no errors',not errs,errs); b.close()
+# Plain addresses, as people share and type them.
+with sync_playwright() as p:
+    for eng in ('webkit','chromium'):
+        b=p.webkit.launch() if eng=='webkit' else p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); bad=[]
+        for w in ('block','allow'):
+            c=b.new_context(service_workers=w); g=c.new_page(); g.goto(URL); g.wait_for_timeout(900 if w=='allow' else 100)
+            for path,want in (('@Some_One','#/@some_one'),('@some_one/','#/@some_one'),('%40some_one','#/@some_one'),('signin','#/profile/in'),('login/','#/profile/in'),('signup','#/profile'),('profile','#/profile')):
+                g.goto('about:blank'); g.goto(URL+path); g.wait_for_timeout(250); x=(g.evaluate('location.pathname'),g.evaluate('location.hash'),g.locator('#view .mark').count(),g.evaluate("getComputedStyle(document.body).fontFamily").split(',')[0].strip('"')); bad+=[] if x==('/',want,1,'Figtree') else [(w,path,x)]
+            c.close()
+        ok(f'addresses {eng}: a page, sign in and sign up, with a slash at the end too',not bad,bad); b.close()
 # Every sentence starts on its own line.
 with sync_playwright() as p:
     b=p.webkit.launch(); bad=[]

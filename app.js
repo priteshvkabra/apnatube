@@ -223,7 +223,7 @@ function route() {
   drawn = location.hash;
   try { draw(); } catch (e) {
     console.error(e); try { closePlayer(); } catch {}
-    view.replaceChildren(h('div', { class: 'blank' }, h('b', null, 'This page stopped working'), h('p', null, 'Your library is safe.'), h('button', { class: 'btn', onclick: () => { location.replace('./'); } }, 'Open Home')));
+    view.replaceChildren(h('div', { class: 'blank' }, h('b', null, 'This page stopped working'), h('p', null, 'Your library is safe.'), h('button', { class: 'btn', onclick: () => { location.replace('/'); } }, 'Open Home')));
   }
   const C = now && !mini ? now.C : here; document.title = now && !mini ? titleOf(now.v) + ' - ApnaTube' : C ? C.name + ' - ApnaTube' : /^#\/@/.test(drawn) ? drawn.slice(3) + ' - ApnaTube' : 'ApnaTube';
 }
@@ -874,7 +874,7 @@ new ResizeObserver(() => requestAnimationFrame(room)).observe(view); addEventLis
 /* ---------- begin ---------- */
 load(); readMe();
 // Plain addresses: /@name is someone's page, /signin and /signup do what they say.
-const DOORS = { signin: 'profile/in', login: 'profile/in', signup: 'profile', profile: 'profile' }, door = location.pathname.slice(1).toLowerCase();
+const DOORS = { signin: 'profile/in', login: 'profile/in', signup: 'profile', profile: 'profile' }, door = location.pathname.replace(/%40/g, '@').replace(/^\/+|\/+$/g, '').toLowerCase();
 if (door[0] === '@' || DOORS[door]) history.replaceState(null, '', '/#/' + (door[0] === '@' ? door : DOORS[door]));
 const shared = new URLSearchParams(location.search), sharedText = ['url', 'text', 'title'].map(k => shared.get(k)).find(t => t && readLink(t));
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
@@ -887,5 +887,5 @@ function renew() { if (newer && !now && !/^#\/(add|profile)/.test(location.hash)
 if ('serviceWorker' in navigator) {
   const before = navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (before) { newer = true; if (document.hidden) renew(); } });
-  navigator.serviceWorker.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
+  navigator.serviceWorker.register('/sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
 }
