@@ -109,7 +109,7 @@ const PATHS = {
   home: 'M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z', shelves: 'M7 4h10M5 8h14M3.500 12h17v8h-17z',
   light: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M5.600 18.400l1.100-1.100M17.300 6.700l1.100-1.100', dark: 'M20 14.500A8.500 8.500 0 119.500 4 6.500 6.500 0 0020 14.500z',
   system: 'M12 3.500a8.500 8.500 0 100 17 8.500 8.500 0 000-17zM12 3.500v17M13.500 4.500v15M15 5v14M16.500 6v12M18 7.500v9M19.300 9.500v5',
-  person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4.500 20.500c.6-3.600 3.700-5.500 7.500-5.500s6.900 1.900 7.500 5.500', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3', play: 'M8 5.500v13l11-6.500z', undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 015 5v1'
+  gear: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4', play: 'M8 5.500v13l11-6.500z', undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 015 5v1'
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
@@ -246,11 +246,11 @@ const go = p => { const to = '#/' + p, t = $('toast'); if (!t.classList.contains
 // One top line for every page, a path that always reads one way: ApnaTube > Movies. Every step before this page opens when tapped,
 // so there is no separate back arrow. The page's name is never cut, it wraps.
 const brand = short => h('button', { class: 'mark' + (short ? ' short' : ''), 'aria-label': 'ApnaTube, Home', onclick: () => go('') }, logo(), h('span', null, 'ApnaTube'), icon('next'));
-// Me: one door in the top right corner of every page, for my profile and settings together. A person before I sign in, my initial after.
+// Me: one door in the top right corner of every page, for my profile and settings together. Settings before I log in, my initial after. Someone new sees only "Log in".
 // While it is open the same button closes it, and I am back exactly where I was.
 const closeSettings = () => go(before.replace(/^#\/?/, ''));
-const gear = shut => shut ? h('button', { class: 'icon gear', 'aria-label': 'Close', onclick: closeSettings }, icon('close'))
-  : h('button', { class: 'icon gear', 'aria-label': 'Profile and settings', onclick: () => go('settings') }, me ? h('i', { class: 'initial' + (me.code ? ' dot' : '') }, me.username.replace(/_/g, '')[0] || '_') : icon('person'));
+const gear = shut => fresh() && !inSettings(location.hash) ? h('button', { class: 'text login gear', onclick: () => go('profile/in') }, 'Log in') : shut ? h('button', { class: 'icon gear', 'aria-label': 'Close', onclick: closeSettings }, icon('close'))
+  : h('button', { class: 'icon gear', 'aria-label': me ? 'Account and settings' : 'Settings', onclick: () => go('settings') }, me ? h('i', { class: 'initial' + (me.code ? ' dot' : '') }, me.username.replace(/_/g, '')[0] || '_') : icon('gear'));
 // Where I came from, so one tap on its name goes back there: Movies > Add.
 const inside = name => bar([here && [h('button', { onclick: () => go(from) }, here.name), icon('next')], h('h1', null, name)].flat());
 const bar = (place, opens, ...right) => h('header', { class: 'bar' }, brand(true), h('div', { class: 'where' + (/^#\/profile/.test(location.hash) ? ' path' : '') }, opens ? h('button', { onclick: () => go(opens) }, place) : place), ...right, gear(inSettings(location.hash)));
@@ -331,6 +331,7 @@ let only = null;
 // Safari and the Home Screen app keep separate libraries, and Safari may clear its own after a week. So say it before the first video.
 const tabOnIPhone = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
 function drawHome() {
+  if (fresh()) return drawLanding();
   if (wideScreen.matches) only = null; // the menu on the left lists the collections, so no second list on top
   if (only && !db.collections.includes(only)) only = db.collections.find(c => c.id === only.id) || null;
   const list = feed(only), L = db.last, k = list.findIndex(x => L && x.id === L.v && x.C.id === L.c); // what I was watching comes first
@@ -344,7 +345,7 @@ function drawHome() {
     hero ? feedCard(list[0], true) : '',
     gradually(h('div', { class: 'grid feed' }), list.slice(hero ? 1 : 0), x => feedCard(x)),
     any ? h('div', { class: 'end' }, h('p', null, 'You\u2019re all caught up.'), h('button', { onclick: () => addTo(only && only.id) }, 'Add something new you love'))
-      : fresh() ? welcome() : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, lines('Paste its link. Your best of YouTube starts here.')), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, lines('On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.'))));
+      : h('div', { class: 'blank' }, h('b', null, 'Start with a video you love'), h('p', null, lines('Paste its link. Your best of YouTube starts here.')), h('button', { class: 'btn', onclick: () => addTo() }, 'Add a link'), tabOnIPhone && h('p', { class: 'tip' }, lines('On iPhone, add it to your Home Screen first, so your videos stay. Tap Share, then Add to Home Screen.'))));
 }
 function drawShelves() {
   view.replaceChildren(
@@ -356,6 +357,7 @@ function drawShelves() {
     db.collections.length ? '' : h('div', { class: 'blank' }, h('b', null, 'No collections yet'), h('p', null, 'Name one, then fill it with videos you love.'), h('button', { class: 'btn', onclick: () => { addTo(); view.querySelector('.page .chip').click(); } }, 'New collection')));
 }
 function tabs(a) {
+  const plain = fresh() && !(a === 'add' || a === 'c' || a === 'collections'); document.body.classList.toggle('plain', plain); if (plain) return $('tabs').hidden = true; // someone new: no menu yet
   const t = (name, ic, path, on) => h('button', { class: 'tab', 'aria-current': on ? 'page' : null, onclick: () => { if (on && from === path) return scrollTo({ top: 0, behavior: 'smooth' }); go(path); } }, icon(ic), h('span', null, name));
   $('tabs').hidden = false;
   $('tabs').replaceChildren(t('Home', 'home', '', !a), h('button', { class: 'tab plus' + (a === 'add' ? ' on' : ''), 'aria-label': 'Add', onclick: () => addTo(here && here.id) }, h('i', null, icon('plus'))), t('Collections', 'shelves', 'collections', a === 'collections' || (a === 'c' && !wideScreen.matches)), h('div', { id: 'mine' }));
@@ -622,7 +624,7 @@ function drawSettings() {
       toast('Library restored', () => { if (now) closePlayer(); replaceLibrary(JSON.parse(old)); route(); }); go('');
     } catch { toast('That is not an ApnaTube backup'); }
   } });
-  view.replaceChildren(bar(h('h1', null, 'Profile')), h('div', { class: 'page' }, mineFirst(row),
+  view.replaceChildren(bar(h('h1', null, me ? 'Account' : 'Settings')), h('div', { class: 'page' }, mineFirst(row),
     h('div', { class: 'lines' },
       row('Appearance', [h('span', { class: 'val' }, cur[0].toUpperCase() + cur.slice(1)), icon(cur)], theme),
       row('Autoplay', h('i', { class: 'switch' }), () => { db.manual = !db.manual; save(); drawSettings(); }, { role: 'switch', 'aria-checked': String(!db.manual) }),
@@ -633,9 +635,9 @@ function drawSettings() {
         const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })), download: 'apnatube-backup.json' });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }),
       row('Restore a backup', icon('load'), () => file.click()),
-      row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Delete everything', 'Delete everything?', `Your collections, history and settings on this device${me ? ' and in your profile' : ''}. If you may want them later, save a backup first.`, deleteAll)),
-      me && row('Sign out', icon('out'), leaveProfile), file),
-    h('p', { class: 'note' }, lines((me ? 'Your library is saved in your profile. ' : 'Your library stays on this device. A backup moves it to another one. ') + 'We count visits, never what you watch.')), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
+      row('Delete everything', icon('bin'), e => askDelete(e.currentTarget, 'Delete everything', 'Delete everything?', `Your collections, history and settings on this device${me ? ' and in your account' : ''}. If you may want them later, save a backup first.`, deleteAll)),
+      me && row('Log out', icon('out'), leaveProfile), file),
+    h('p', { class: 'note' }, lines((me ? 'Your library is saved in your account. ' : 'Your library stays on this device. A backup moves it to another one. ') + 'We count visits, never what you watch.')), tabOnIPhone && h('p', { class: 'note', style: { paddingTop: 0 } }, lines('Safari can clear a library after a week without a visit. The Home Screen app keeps it.'))));
 }
 const TAG = /^[\w-]+$/, isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function validBackup(d) {

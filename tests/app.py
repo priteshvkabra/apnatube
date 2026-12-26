@@ -43,6 +43,7 @@ def ok(name,c,extra=''):
     print(('PASS ' if c else 'FAIL ')+name,extra if not c else ''); n+=not c
 URL='http://localhost:8792/'
 def paste(pg,url,wait=500):
+    if pg.locator('.film').count(): skip(pg)
     if pg.locator('.tab.plus').is_visible(): pg.click('.tab.plus')
     pg.fill('.bare[type=url]',url); pg.wait_for_timeout(wait)
 def add(pg,url,new=None,whole=False,wait=500):
@@ -59,6 +60,7 @@ def repeat(pg,want):
     for _ in range(6):
         if say(pg).startswith(want): return True
         pg.click('.pill'); pg.wait_for_timeout(40)
+def skip(pg): pg.click('text=Get started'); pg.click('text=Skip for now')
 def finish(pg,full=True):
     pg.evaluate("f=>{const p=__main;if(f){for(let t=p.s.t;t<=20;t+=1){p.s.t=t;wall=Date.now()-1000;tick()}}p.s.t=20;p.fire(0)}",full); pg.wait_for_timeout(120)
 with sync_playwright() as p:
@@ -144,7 +146,7 @@ with sync_playwright() as p:
         pg.goto(URL); pg.wait_for_timeout(300); pg.click('#view .gear'); pg.wait_for_timeout(200); S('12_settings')
         with pg.expect_download() as d: pg.click('text=Save a backup')
         d.value.save_as('/tmp/apnatube-b.json'); before=pg.evaluate("localStorage['apnatube.v1']"); pg.evaluate("localStorage.removeItem('apnatube.v1')"); pg.goto('about:blank'); pg.goto(URL); pg.wait_for_timeout(300)
-        ok('empty after wipe',pg.is_visible('text=The best of YouTube, curated by you')); pg.click('#view .gear'); pg.set_input_files('input[type=file]','/tmp/apnatube-b.json'); pg.wait_for_timeout(300)
+        ok('empty after wipe',pg.is_visible('text=Get started')); pg.click('#view .gear'); pg.set_input_files('input[type=file]','/tmp/apnatube-b.json'); pg.wait_for_timeout(300)
         ok('backup restores everything',json.loads(pg.evaluate("localStorage['apnatube.v1']"))['collections']==json.loads(before)['collections'])
         pg.goto(URL+'?text=Look%20https%3A%2F%2Fyoutu.be%2FvidSQ000001'); pg.wait_for_timeout(700); ok('shared link opens the add screen','SQL Window' in pg.inner_text('.found')); pg.goto(URL); pg.wait_for_timeout(200); pg.evaluate("(()=>{const d=new DataTransfer();d.setData('text','https://youtu.be/vidFR000002');document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()"); pg.wait_for_timeout(600); ok('paste anywhere',location_ok(pg) and 'Ordering' in pg.inner_text('.found'))
         # feed
@@ -198,7 +200,7 @@ with sync_playwright() as p:
                 SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_player.png'); pg.keyboard.press('t'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_theatre.png'); pg.evaluate('leave()'); pg.wait_for_timeout(300); SHOTS and pg.screenshot(path=f'{SHOTS}/d_{th}_mini.png'); print('desk fit',pg.evaluate("[document.documentElement.scrollHeight,innerHeight]")); c.close()
         b.close()
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(); pg=c.new_page(); pg.goto(URL); pg.wait_for_timeout(1500); c.set_offline(True); pg.reload(); pg.wait_for_timeout(500); ok('opens without internet',pg.is_visible('text=The best of YouTube, curated by you')); b.close()
+    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(); pg=c.new_page(); pg.goto(URL); pg.wait_for_timeout(1500); c.set_offline(True); pg.reload(); pg.wait_for_timeout(500); ok('opens without internet',pg.is_visible('text=Get started')); b.close()
 # The visitor count: which page kind, never which video, collection or link.
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(service_workers='block'); pg=c.new_page()
@@ -223,7 +225,7 @@ with sync_playwright() as p:
         if 'localhost' in u: return r.continue_()
         if 'iframe_api' in u: return r.fulfill(content_type='text/javascript',body='')
         return handler(r)
-    pg.route('**/*',silent); pg.clock.install(); pg.goto(URL); pg.wait_for_timeout(50); pg.clock.run_for(400); pg.click('text=Start without one'); ok('iPhone in Safari hears about the Home Screen first',pg.is_visible('text=add it to your Home Screen first'))
+    pg.route('**/*',silent); pg.clock.install(); pg.goto(URL); pg.wait_for_timeout(50); pg.clock.run_for(400); skip(pg); ok('iPhone in Safari hears about the Home Screen first',pg.is_visible('text=add it to your Home Screen first'))
     pg.evaluate("(()=>{db.collections.push({id:'c',name:'C',items:[{id:'i',type:'video',yt:'vidFR000001',added:1}]});save();go('play/c/i/vidFR000001')})()"); pg.clock.run_for(16000); pg.wait_for_timeout(100); ok('YouTube silent: a message, not a black box',pg.is_visible('text=Could not reach YouTube') and pg.is_visible('text=Try again'))
     c2=b.new_context(service_workers='block'); q=c2.new_page(); q.route('**/*',lambda r: r.abort() if '/app.js' in r.request.url else r.continue_()); q.goto(URL); q.wait_for_timeout(3600); ok('app file missing: a message, not an empty page',q.is_visible('text=ApnaTube did not load')); b.close()
 # An iPhone opens its keyboard only for a box that is selected during the tap itself, so every way in is checked for exactly that.
@@ -238,7 +240,7 @@ with sync_playwright() as p:
         def tapped(name,sel,box='YouTube link'):
             pg.evaluate('__f.length=0;__d=0'); pg.tap(sel); pg.wait_for_timeout(250); f=pg.evaluate('__f'); at=pg.evaluate("[document.activeElement.getAttribute('aria-label'),document.activeElement.isConnected,scrollY,__d]")
             ok('cursor ready from the tap: '+name,[box,'click'] in f and at[:3]==[box,True,0],(f,at)); ok('drawn once: '+name,at[3]==1,at)
-        pg.goto(URL); pg.wait_for_timeout(300); pg.tap('text=Start without one'); pg.wait_for_timeout(100); tapped('first screen','text=Add a link'); pg.evaluate(data)
+        pg.goto(URL); pg.wait_for_timeout(300); skip(pg); pg.wait_for_timeout(100); tapped('first screen','text=Add a link'); pg.evaluate(data)
         for name,hash,sel in (('plus on Home','','.tab.plus'),('end of Home','','text=Add something new'),('plus on Collections','collections','.tab.plus'),('empty shelf','collections','text=Add the first video'),('plus inside a collection','c/a','.tab.plus'),('empty collection','c/e','text=Add a link')):
             pg.goto(URL+'#/settings'); pg.goto(URL+'#/'+hash); pg.wait_for_timeout(150); tapped(name,sel)
         pg.goto(URL+'#/settings'); pg.goto(URL+'#/collections'); pg.wait_for_timeout(150); pg.tap('.tab.plus'); pg.wait_for_timeout(100)
@@ -252,7 +254,7 @@ with sync_playwright() as p:
         r=pg.evaluate("[...document.querySelectorAll('.rail')].map(e=>{const c=[...e.children].map(x=>x.getBoundingClientRect());return [Math.round(c[0].left),Math.round(innerWidth-c[0].right),c[1]?Math.round(innerWidth-c[1].left):null,e.scrollWidth-e.clientWidth]})")
         ok('one video fills its row, edge to edge',r[-1][0]==r[-1][1] and r[-1][3]==0,r); ok('with more, the next one shows at the edge',r[0][2]>40 and r[0][3]>0,r)
         pg.goto(URL+'#/collections'); pg.wait_for_timeout(150); pg.tap('.tab >> nth=0'); pg.wait_for_timeout(150); ok('other pages open as before',pg.evaluate('location.hash')=='#/' and pg.is_visible('.feed')); ok('no errors',not errs,errs); b.close()
-    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(viewport={'width':1280,'height':800},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); pg.click('text=Start without one'); pg.click('text=Add a link'); pg.keyboard.type('https://youtu.be/vidFR000001'); pg.wait_for_timeout(700); ok('on a computer the cursor stays in the box',pg.evaluate("document.activeElement.type")=='url'); b.close()
+    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']); c=b.new_context(viewport={'width':1280,'height':800},service_workers='block'); pg=c.new_page(); pg.route('**/*',handler); pg.goto(URL); skip(pg); pg.click('text=Add a link'); pg.keyboard.type('https://youtu.be/vidFR000001'); pg.wait_for_timeout(700); ok('on a computer the cursor stays in the box',pg.evaluate("document.activeElement.type")=='url'); b.close()
 # A computer: the logo above a menu that lists my collections, one left edge for everything else.
 with sync_playwright() as p:
     for eng in ('webkit','chromium'):
@@ -289,7 +291,7 @@ with sync_playwright() as p:
     for h in ('','collections','c/a','c/b','c/a/l','settings','add','play/a/v/vidFR000001'):
         pg.evaluate("h=>go(h)",h); pg.wait_for_timeout(200); G.append(pg.evaluate("[...document.querySelectorAll('.gear')].filter(e=>e.checkVisibility()).map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.right),Math.round(r.top+r.height/2)]})"))
     ok('settings in the same corner on every page',all(len(g)==1 and g[0][0]==G[0][0][0] and abs(g[0][1]-G[0][0][1])<=1 for g in G),G)
-    pg.evaluate("go('c/a')"); pg.wait_for_timeout(150); pg.tap('#view .gear'); pg.wait_for_timeout(200); w=' '.join(pg.inner_text('#view .where').split()); pg.tap('#view .gear'); pg.wait_for_timeout(150); ok('my page from inside a collection: one name on top, the cross goes back there',w=='Profile' and pg.evaluate('location.hash')=='#/c/a',w)
+    pg.evaluate("go('c/a')"); pg.wait_for_timeout(150); pg.tap('#view .gear'); pg.wait_for_timeout(200); w=' '.join(pg.inner_text('#view .where').split()); pg.tap('#view .gear'); pg.wait_for_timeout(150); ok('my page from inside a collection: one name on top, the cross goes back there',w=='Settings' and pg.evaluate('location.hash')=='#/c/a',w)
     pg.evaluate("go('play/a/v/vidFR000001')"); pg.wait_for_timeout(500); pg.evaluate('__main.fire(1)'); pg.tap('#p-top .gear'); pg.wait_for_timeout(250); ok('settings from a video: it keeps playing small',pg.evaluate('location.hash')=='#/settings' and pg.evaluate('mini&&!!now')); pg.evaluate('closePlayer()')
     for h in ('','collections','c/a','c/a/l','add'):
         pg.evaluate("h=>go(h)",h); pg.wait_for_timeout(150); pg.tap('#view .gear'); pg.wait_for_timeout(150); lab=pg.get_attribute('#view .gear','aria-label'); pg.tap('#view .gear'); pg.wait_for_timeout(150); ok(f'settings closes back to where I was: {h or "home"}',lab=='Close' and pg.evaluate('location.hash')=='#/'+h,(lab,pg.evaluate('location.hash')))
@@ -319,7 +321,7 @@ with sync_playwright() as p:
     # a fresh start
     pg.evaluate("(()=>{localStorage.setItem('apnatube.v1.copy',JSON.stringify(db));localStorage.setItem('apnatube.theme','dark');document.documentElement.dataset.theme='dark';db.manual=true;save();go('settings')})()"); was=pg.evaluate("JSON.stringify([db.collections.map(c=>[c.name,c.items]),db.seen,db.manual])"); pg.wait_for_timeout(200)
     pg.tap('text=Delete everything'); ok('delete everything asks first',pg.inner_text('dialog .ask')=='Delete everything?'); pg.tap('.pair >> text=Cancel'); pg.wait_for_timeout(120); ok('Cancel keeps it all',pg.evaluate("db.collections.length")>0)
-    pg.tap('text=Delete everything'); pg.tap('.pair >> text=Delete'); pg.wait_for_timeout(250); left=pg.evaluate("[db.collections.length,Object.keys(db.seen).length,Object.keys(db.videos).length,!!db.manual,document.documentElement.dataset.theme||'',Object.keys(localStorage).join()]"); ok('a fresh start, copies gone too',left==[0,0,0,False,'','apnatube.v1'] and pg.is_visible('text=The best of YouTube, curated by you'),left)
+    pg.tap('text=Delete everything'); pg.tap('.pair >> text=Delete'); pg.wait_for_timeout(250); left=pg.evaluate("[db.collections.length,Object.keys(db.seen).length,Object.keys(db.videos).length,!!db.manual,document.documentElement.dataset.theme||'',Object.keys(localStorage).join()]"); ok('a fresh start, copies gone too',left==[0,0,0,False,'','apnatube.v1'] and pg.is_visible('text=Get started'),left)
     pg.tap('#toast >> text=Undo'); pg.wait_for_timeout(250); ok('undo brings everything back',pg.evaluate("JSON.stringify([db.collections.map(c=>[c.name,c.items]),db.seen,db.manual])")==was and pg.evaluate("document.documentElement.dataset.theme")=='dark')
     pg.evaluate("go('')"); pg.wait_for_timeout(200); dots('[aria-label^="Options for Lesson 1"]','Mark as watched'); ok('on Home a playlist card marks only the video it shows',pg.evaluate("[!!vid('plA00000000').done,!!vid('plA00000001').done]")==[True,False])
     b.close()
@@ -386,9 +388,11 @@ with sync_playwright() as p:
             for n,v in k.items(): g.fill(f'.form input[name={n}]',v)
         H=lambda g: g.evaluate('location.hash'); W=lambda g,ms=700: g.wait_for_timeout(ms); names=lambda g: sorted(g.evaluate("db.collections.map(c=>c.name)")); synced=lambda g: (g.evaluate('sync()'),W(g,200))
         seed="(()=>{const v=(i,y)=>({id:i,type:'video',yt:y,added:Date.now()});db.collections=[{id:'a',name:'Prayers',items:[v('v','vidCH000001')]},{id:'b',name:'Secret plans',items:[v('w','vidFR000001')]}];db.seen={vidCH000001:{t:7,d:20,rep:{on:true,m:'count',n:11,k:4,heard:0}}};save();route()})()"
-        N=device(); ok(f'landing {eng}: asks, never insists',N.inner_text('.doors').split('\n')==['Create profile','Sign in','Start without one'] or [x for x in N.inner_text('.doors').split('\n') if x.strip()]==['Create profile','Sign in','Start without one'],N.inner_text('.doors')); N.click('text=Start without one'); W(N,150); ok('without one: straight to the first video, and it does not ask again',N.locator('text=Add a link').count()==1 and (N.reload(),W(N,200),N.locator('.doors').count())[2]==0)
-        A=device(); A.evaluate(seed); ok('someone with a library is not asked',A.locator('.doors').count()==0); ok(f'profile {eng}: works without one, nothing is sent',not sv.calls)
-        A.evaluate("go('settings')"); ok('one door for profile and settings',A.locator('.pair .btn').all_inner_texts()==['Sign in','Create profile'] and A.locator('text=Appearance').count()==1); A.click('text=Create profile'); W(A,200); btn=lambda g: g.is_enabled('.form .save'); hint=lambda g: g.inner_text('.tells').strip()
+        N=device(); vis=lambda g: g.evaluate("[...document.querySelectorAll('button,a')].filter(e=>e.checkVisibility()).map(e=>e.innerText.trim())")
+        ok(f'landing {eng}: one line, one film, one button, and Log in',vis(N)==['Log in','Get started'] and N.locator('.film').count()==1 and N.is_hidden('#tabs') and N.evaluate('document.documentElement.scrollHeight<=innerHeight'),vis(N)); ok('the film plays by itself',N.evaluate("document.getAnimations().filter(a=>a.playState==='running').length>8"))
+        N.click('text=Get started'); W(N,150); ok('get started: sign up, still no menu',N.inner_text('#view h1')=='Sign up' and N.is_hidden('#tabs')); N.click('text=I already have an account'); W(N,100); ok('or log in, with a way to a new passcode',N.inner_text('#view h1')=='Log in' and N.is_visible('text=Forgot passcode?')); N.click('#view .gear'); W(N,100); ok('the cross goes back to the first page',N.locator('.film').count()==1); skip(N); W(N,150); ok('skip: straight to the first video, and it does not ask again',N.locator('text=Add a link').count()==1 and N.is_visible('#tabs') and (N.reload(),W(N,200),N.locator('.film').count())[2]==0)
+        A=device(); A.evaluate(seed); ok('someone with a library never sees it',A.locator('.film').count()==0); ok(f'profile {eng}: works without one, nothing is sent',not sv.calls)
+        A.evaluate("go('settings')"); ok('one door for profile and settings',A.locator('.pair .btn').all_inner_texts()==['Log in','Sign up'] and A.inner_text('#view h1')=='Settings' and A.locator('text=Appearance').count()==1); A.click('.pair >> text=Sign up'); W(A,200); btn=lambda g: g.is_enabled('.form .save'); hint=lambda g: g.inner_text('.tells').strip()
         fill(A,username='Pritesh Kabra'); ok('a name tidies itself',A.input_value('[name=username]')=='pritesh_kabra')
         res=[]
         for x in ('Ab1@','blue-river-42','BLUE-RIVER-42','Blue-river-xx','Blueriver42','Blue river@42','Émile#2027'): fill(A,passcode=x); res.append(btn(A))
@@ -417,7 +421,7 @@ with sync_playwright() as p:
         V.click('.card .open >> nth=0'); W(V,500); ok('a visitor can play it',H(V).startswith('#/play/@pritesh_kabra.a/') and V.evaluate("!!now")); V.click('#p-where'); W(V,300); ok('and the name leads back to the page',H(V)=='#/@pritesh_kabra'); 
         if V.evaluate('!!now'): V.evaluate('closePlayer()')
         V.click('.shelf-head .text'); W(V,200); ok('and add it, as a private copy of their own',names(V)==['Prayers'] and V.evaluate("db.collections[0].id!=='a'&&!db.collections[0].pub&&!db.collections[0].guest&&db.collections[0].items.length===2"))
-        ok('someone new knows what it is, and is offered to keep it only after adding','curated by pritesh_kabra' in V.inner_text('.sub.top') and V.inner_text('.end button >> nth=0')=='Create a profile to keep it on every device'); V.click('.end button >> nth=0'); W(V,200); ok('and that opens the right page',H(V)=='#/profile'); V.evaluate("go('@pritesh_kabra')")
+        ok('someone new knows what it is, and is offered to keep it only after adding','curated by pritesh_kabra' in V.inner_text('.sub.top') and V.inner_text('.end button >> nth=0')=='Sign up to keep it on every device'); V.click('.end button >> nth=0'); W(V,200); ok('and that opens the right page',H(V)=='#/profile'); V.evaluate("go('@pritesh_kabra')")
         A.click('[role=switch] >> text=Prayers'); W(A,900); V.reload(); W(V); ok('switched off: gone for visitors at once',V.locator('.blank').count()==1)
         # passcode and access code
         A.evaluate("go('profile/passcode')"); W(A,200); fill(A,old='nope-nope-1',passcode='Green-hill-77'); A.click('.form .save'); W(A,300); ok('a new passcode needs the old one',sv.P['pritesh_kabra']['pass']=='Blue-river-42'); fill(A,old='Blue-river-42'); A.click('.form .save'); W(A); synced(B); W(B,200)
@@ -437,7 +441,7 @@ with sync_playwright() as p:
         L.evaluate("go('profile/in')"); W(L,150); fill(L,username='pritesh_kabra',passcode='Red-kite-905'); L.click('.form .save'); W(L,900); ok('signing in with videos here: same names become one, the rest comes along',sorted(n.strip().lower() for n in names(L))==['made offline','mine with the same id','prayers','secret plans'] or sorted(n.strip().lower() for n in names(L))==['made offline','prayers','secret plans'],names(L)); L.evaluate("go('@pritesh_kabra')"); W(L,400); ok('on my own page there is nothing to add or report',L.locator('.shelf-head .text').count()==0 and L.locator('text=Report').count()==0)
         L.context.close(); B.evaluate("sync()"); W(B,500)
         # leaving
-        B.evaluate("go('settings')"); W(B,200); ok('my initial in the corner',B.evaluate("(go(''),document.querySelector('#view .gear').innerText)").lower()=='p'); B.evaluate("go('settings')"); W(B,100); sv.down=True; B.click('.line >> text=Sign out'); W(B,400); ok('no internet: does not sign out and lose anything',B.evaluate('!!me')); sv.down=False; B.click('.line >> text=Sign out'); W(B); kept=sorted(c['name'] for c in sv.P['pritesh_kabra']['d']['collections']); ok('sign out: this device is clean, the profile keeps everything',not B.evaluate('!!me') and names(B)==[] and len(kept)>=3)
+        B.evaluate("go('settings')"); W(B,200); ok('my initial in the corner',B.evaluate("(go(''),document.querySelector('#view .gear').innerText)").lower()=='p'); B.evaluate("go('settings')"); W(B,100); sv.down=True; B.click('.line >> text=Log out'); W(B,400); ok('no internet: does not sign out and lose anything',B.evaluate('!!me')); sv.down=False; B.click('.line >> text=Log out'); W(B); kept=sorted(c['name'] for c in sv.P['pritesh_kabra']['d']['collections']); ok('sign out: this device is clean, the profile keeps everything',not B.evaluate('!!me') and names(B)==[] and len(kept)>=3)
         B.evaluate("go('profile/in')"); W(B,200); fill(B,username='pritesh_kabra',passcode='Red-kite-905'); B.click('.form .save'); W(B); ok('sign in again: all of it is back',names(B)==kept,names(B))
         A.evaluate("sync()"); W(A,300); A.evaluate("go('profile')"); W(A,200); fill(A,username='someone_else',passcode='Yellow-boat-3'); A.click('.form .save'); W(A); ok("another person's profile never takes this library",sv.P['someone_else']['d'] is None or sv.P['someone_else']['d']['collections']==[],sv.P['someone_else'])
         B.evaluate("go('profile/delete')"); W(B,200); fill(B,old='Red-kite-905'); B.click('.form .save'); W(B); ok('delete profile: gone from the server, collections stay here','pritesh_kabra' not in sv.P and names(B)==kept and not B.evaluate('!!me'))
@@ -495,6 +499,9 @@ with sync_playwright() as p:
           db.collections=[{id:'a',name:n,items:[v('v','longtitle01'),pl('l'),v('w','longtitle02'),v('x','longtitle03')]},{id:'m',name:'Movies',items:[v('o','longtitle01')]},{id:'u',name:'Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww',items:[v('q','longtitle03')]},{id:'e',name:'Empty',items:[]},{id:'z',name:'All lists',items:Array.from({length:14},(_, k)=>pl('z'+k))}];
           Object.assign(vid('longtitle02'),{t:500,d:9500});Object.assign(vid('longtitle03'),{t:0,d:300,done:true});save()}""",LONG)
         for name,h in (('home',''),('collections','collections'),('collection','c/a'),('one_video','c/m'),('one_word','c/u'),('empty','c/e'),('playlist','c/a/l'),('settings','settings')): at(h); look(name)
+        keep=pg.evaluate('JSON.stringify(db.collections)'); pg.evaluate('db.collections=[]')
+        for name,h in (('landing',''),('first_sign_up','profile'),('first_log_in','profile/in'),('first_reset','profile/reset'),('first_page','@a_very_long_name_123')): at(h); look(name)
+        pg.evaluate('k=>{db.collections=JSON.parse(k)}',keep)
         for name,h in (('make','profile'),('sign_in','profile/in'),('reset','profile/reset')): at(h); look(name)
         pg.evaluate("localStorage.setItem('apnatube.v1.me',JSON.stringify({username:'a_very_long_name_123',access:'x',refresh:'y',until:9e9,version:1,code:'WWWWMMMMQQQQ'}));readMe()"); pg.evaluate("pages['a_very_long_name_123']={username:'a_very_long_name_123',collections:JSON.parse(JSON.stringify(db.collections)).map(c=>({...c,videos:{}}))}")
         for name,h in (('me','settings'),('my_page','profile/page'),('passcode','profile/access'),('set_passcode','profile/passcode'),('new_code','profile/new-code'),('code','profile/code'),('end_profile','profile/delete'),('someones_page','@a_very_long_name_123')): at(h); pg.wait_for_timeout(120); look(name)

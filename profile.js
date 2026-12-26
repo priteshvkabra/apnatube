@@ -27,7 +27,7 @@ const pass = () => alone1(ME, async () => {
 const ask = async (what, body, signed) => send('/functions/v1/apnatube', Object.assign({ do: what }, body), signed && await pass());
 const call = async (name, body) => { try { return await send('/rest/v1/rpc/apnatube_' + name, body, await pass()); } catch (e) { if (e.status === 401 || e.status === 403) { signedOut(); throw new Trouble('signed out'); } throw e; } };
 function signedOut() { // the passcode was changed on another device. The library stays here.
-  if (!me) return; me = null; keepMe(); toast('Sign in again to keep this device up to date'); if (inSettings(location.hash)) route();
+  if (!me) return; me = null; keepMe(); toast('Log in again to keep this device up to date'); if (inSettings(location.hash)) route();
 }
 
 /* ---------- one library on every device ---------- */
@@ -72,7 +72,7 @@ function store0() { try { const raw = JSON.stringify(db); localStorage.setItem(K
 
 /* ---------- pages ---------- */
 const WORDS = { offline: 'Connect to the internet and try again', busy: 'Please try again in a moment', wait: 'Please try again in a few minutes', taken: 'That name is taken. Try another one', username: '3 to 20 letters, numbers or _', rule: '8 characters, with a capital, a small letter, a number and a symbol',
-  easy: 'Pick a passcode that is harder to guess', wrong: 'That does not match. Check it and try again', 'wrong code': 'That does not match. Check the name and code in your picture', 'signed out': 'Please sign in again' };
+  easy: 'Pick a passcode that is harder to guess', wrong: 'That does not match. Check it and try again', 'wrong code': 'That does not match. Check the username and code in your picture', 'signed out': 'Please log in again' };
 const say1 = e => WORDS[e && e.code] || WORDS.busy;
 const up = (name, path) => [h('button', { onclick: () => go(path) }, name), icon('next')];
 const top1 = (title, ...path) => bar([...path.flat(), h('h1', null, title)]);
@@ -99,42 +99,36 @@ function form(fields, button, done, ...below) {
   } }, rows.map(r => r.el), hint, act, below);
   look(); requestAnimationFrame(() => { const r = rows.find(r => !r.input.value); if (r && e.isConnected && matchMedia('(pointer:fine)').matches) r.input.focus({ preventScroll: true }); }); return e;
 }
-const nameField = value => ({ name: 'username', label: 'Profile name', auto: 'username', max: 20, value, test: v => NAME.test(v), tidy: v => v.toLowerCase().replace(/[\s.-]+/g, '_').replace(/[^a-z0-9_]/g, ''), hint: '3 to 20 letters, numbers or _' });
+const nameField = value => ({ name: 'username', label: 'Username', auto: 'username', max: 20, value, test: v => NAME.test(v), tidy: v => v.toLowerCase().replace(/[\s.-]+/g, '_').replace(/[^a-z0-9_]/g, ''), hint: '3 to 20 letters, numbers or _' });
 const newField = label => ({ name: 'passcode', label, secret: true, auto: 'new-password', test: v => PASS.test(v), needs: [['8 characters', /.{8}/u], ['Capital letter', /\p{Lu}/u], ['Small letter', /\p{Ll}/u], ['Number', /\p{Nd}/u], ['Symbol', /[^\p{L}\p{M}\p{N}\s]/u]] });
 const oldField = label => ({ name: 'old', label, secret: true, auto: 'current-password' });
 const spaced = c => c.replace(/(.{4})(?=.)/g, '$1 ');
 const link = (text, path) => h('button', { type: 'button', class: 'more', onclick: () => go(path) }, text);
 let askedName = ''; // typed on one page, ready on the next
 
-// The first screen for someone new. It asks, and never insists: what they save without a profile goes into it later.
-const SKIP = 'apnatube.v1.skip';
-function fresh() { let skip = null; try { skip = localStorage.getItem(SKIP); } catch {} return !me && !skip && !db.collections.length; }
-const welcome = () => h('div', { class: 'blank' }, h('b', null, 'The best of YouTube, curated by you'), h('p', null, 'Your profile keeps it on every device.'),
-  h('div', { class: 'doors' }, h('button', { class: 'btn', onclick: () => go('profile') }, 'Create profile'), h('button', { class: 'btn quiet', onclick: () => go('profile/in') }, 'Sign in'),
-    h('button', { class: 'more', onclick: () => { try { localStorage.setItem(SKIP, '1'); } catch {} route(); } }, 'Start without one')));
 function drawProfile(sub) {
-  const page = (bar1, ...kids) => view.replaceChildren(bar1, h('div', { class: 'page' }, ...kids)), S = up('Profile', 'settings'), P = S; // always the same short step back
+  const page = (bar1, ...kids) => view.replaceChildren(bar1, h('div', { class: 'page' }, ...kids)), S = fresh() ? [] : up(me ? 'Account' : 'Settings', 'settings'), P = S; // always the same short step back
   if (sub === 'code' && me && me.code) return drawCode(page, P);
   if (!me) {
-    if (sub === 'in') return page(top1('Sign in', P), form([Object.assign(nameField(askedName), { hint: '' }), Object.assign(oldField('Passcode'), { name: 'passcode' })], 'Sign in', async v => { askedName = v.username; await begin(await ask('in', v)); toast('Welcome back'); go(''); }, link('Set a new passcode', 'profile/reset')));
+    if (sub === 'in') return page(top1('Log in', P), form([Object.assign(nameField(askedName), { hint: '' }), Object.assign(oldField('Passcode'), { name: 'passcode' })], 'Log in', async v => { askedName = v.username; await begin(await ask('in', v)); toast('Welcome back'); go(''); }, link('Forgot passcode?', 'profile/reset'), fresh() && link('Sign up instead', 'profile')));
     if (sub === 'reset') return page(top1('New passcode', P), form([Object.assign(nameField(askedName), { hint: '' }),
       { name: 'code', label: 'Access code', auto: 'one-time-code', caps: 'characters', max: 16, hint: 'Enter the access code from your saved picture', test: v => CODE.test(v.replace(/ /g, '')), tidy: v => spaced(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) }, newField('New passcode')], 'Save passcode', async v => { await begin(await ask('reset', v)); go('profile/code'); }));
-    return page(top1('Create profile', S), form([nameField(askedName), newField('Passcode')], 'Create profile', async v => { askedName = v.username; await begin(await ask('make', v)); go('profile/code'); }, link('Sign in to my profile', 'profile/in')));
+    return page(top1('Sign up', S), form([nameField(askedName), newField('Passcode')], 'Sign up', async v => { askedName = v.username; await begin(await ask('make', v)); go('profile/code'); }, link('I already have an account', 'profile/in'), fresh() && skipIt()));
   }
   if (sub === 'passcode') return page(top1('New passcode', P), form([oldField('Your passcode'), newField('New passcode')], 'Save passcode', async v => { const r = await ask('passcode', v, true), keep = me; signIn(r); me.version = keep.version; me.code = keep.code; keepMe(); toast('New passcode saved'); go('settings'); }));
   if (sub === 'new-code') return page(top1('New access code', P), h('p', { class: 'lead' }, lines('You get a new picture. It takes the place of the one you have.')), form([oldField('Your passcode')], 'Get my new code', async v => { const r = await ask('code', v, true); me.code = r.code; keepMe(); go('profile/code'); }));
-  if (sub === 'delete') return page(top1('Delete profile', P), h('p', { class: 'lead' }, lines('Your profile and page are deleted. Your collections stay on this device.')), form([oldField('Your passcode')], 'Delete profile', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Profile deleted'); go('settings'); }));
+  if (sub === 'delete') return page(top1('Delete account', P), h('p', { class: 'lead' }, lines('Your account and page are deleted. Your collections stay on this device.')), form([oldField('Your passcode')], 'Delete account', async v => { await ask('delete', v, true); me = null; keepMe(); try { localStorage.removeItem(OF); } catch {} toast('Account deleted'); go('settings'); }));
   const full = db.collections.filter(c => c.items.length), any = full.some(c => c.pub);
   if (sub === 'page') return page(top1('My page', S), h('p', { class: 'lead' }, lines(full.length ? 'Choose what to show. Everyone with the link can see it.' : 'Your collections appear here once they have a video.')),
     h('div', { class: 'lines' }, full.map(c => mineRow(c.name, h('i', { class: 'switch' }), () => { c.pub = !c.pub; if (!c.pub) delete c.pub; save(); later(200); drawProfile('page'); }, { role: 'switch', 'aria-checked': String(!!c.pub) }))),
     any && [h('p', { class: 'note url' }, SITE.slice(8) + me.username), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: async () => { await sync(); go('@' + me.username); } }, 'Open'), h('button', { class: 'btn', onclick: () => sharePage(me.username) }, 'Share'))]);
-  if (sub === 'access') return page(top1('Passcode', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('New access code', icon('next'), () => go('profile/new-code')), mineRow('Delete profile', icon('bin'), () => go('profile/delete'))));
+  if (sub === 'access') return page(top1('Passcode', S), h('div', { class: 'lines' }, mineRow('New passcode', icon('next'), () => go('profile/passcode')), mineRow('New access code', icon('next'), () => go('profile/new-code')), mineRow('Delete account', icon('bin'), () => go('profile/delete'))));
   drawSettings();
 }
 const mineRow = (name, value, fn, more) => h('button', Object.assign({ class: 'line', onclick: fn }, more), h('span', { class: 'grow' }, name), value);
 // The top of the one page about me. The settings follow below it.
 function mineFirst() {
-  if (!me) return [h('p', { class: 'lead' }, lines('Your collections on every device. And a page of your own to share.')), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: () => go('profile/in') }, 'Sign in'), h('button', { class: 'btn', onclick: () => go('profile') }, 'Create profile')), h('h2', { class: 'part' }, 'Settings')];
+  if (!me) return [h('p', { class: 'lead' }, lines('Your collections on every device. And a page of your own to share.')), h('div', { class: 'pair' }, h('button', { class: 'btn quiet', onclick: () => go('profile/in') }, 'Log in'), h('button', { class: 'btn', onclick: () => go('profile') }, 'Sign up'))];
   const n = db.collections.filter(c => c.pub && c.items.length).length;
   return [h('p', { class: 'lead who' }, me.username), h('div', { class: 'lines' }, me.code && mineRow('Save your access code', icon('next'), () => go('profile/code')), mineRow('My page', [h('span', { class: 'val' }, n ? `${n} shown` : 'Private'), icon('next')], () => go('profile/page')), mineRow('Passcode', icon('next'), () => go('profile/access'))), h('h2', { class: 'part' }, 'Settings')];
 }
@@ -144,20 +138,20 @@ async function sharePage(name) {
   try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
 }
 async function leaveProfile() { // only after everything is saved in the profile. Then this device is clean for the next person.
-  clearTimeout(soon); soon = null; if (!await sync() || canon(db) !== canon(JSON.parse(localStorage.getItem(BASE) || 'null'))) return toast('Connect to the internet to sign out');
+  clearTimeout(soon); soon = null; if (!await sync() || canon(db) !== canon(JSON.parse(localStorage.getItem(BASE) || 'null'))) return toast('Connect to the internet to log out');
   const p = me && me.access; if (now) closePlayer(); me = null; keepMe(); replaceLibrary(blank()); only = null; try { for (const k of ['.copy', '.day', '.damaged', '.of']) localStorage.removeItem(KEY + k); } catch {}
-  send('/auth/v1/logout?scope=local', {}, p).catch(() => {}); toast('Signed out'); go('');
+  send('/auth/v1/logout?scope=local', {}, p).catch(() => {}); toast('Logged out'); go('');
 }
 
 /* ---------- the access code, as a picture ---------- */
 async function picture(name, code) {
   try { await Promise.all(['500 84px Figtree', '600 60px Figtree', '400 34px Figtree'].map(f => document.fonts.load(f))); } catch {}
-  const c = h('canvas', { width: 1080, height: 1080, class: 'picture', role: 'img', 'aria-label': `ApnaTube. Profile name ${name}. Access code ${spaced(code)}` }), x = c.getContext('2d');
+  const c = h('canvas', { width: 1080, height: 1080, class: 'picture', role: 'img', 'aria-label': `ApnaTube. Username ${name}. Access code ${spaced(code)}` }), x = c.getContext('2d');
   const text = (t, X, Y, size, weight, ink, right) => { x.font = `${weight} ${size}px Figtree, system-ui, sans-serif`; x.fillStyle = ink; x.textAlign = right ? 'right' : 'left'; while (x.measureText(t).width > 888) x.font = `${weight} ${size -= 4}px Figtree, system-ui, sans-serif`; x.fillText(t, X, Y); };
   x.fillStyle = '#0A0A0A'; x.fillRect(0, 0, 1080, 1080); const box = (X, Y, w, t, r, a) => { x.globalAlpha = a; x.fillStyle = '#F5F5F5'; x.beginPath(); x.roundRect(X, Y, w, t, r); x.fill(); x.globalAlpha = 1; };
   x.save(); x.translate(96, 100); x.scale(.23, .23); x.translate(-98, -120); box(98, 184, 26, 144, 13, .42); box(142, 154, 34, 204, 17, .7); box(194, 120, 220, 272, 46, 1);
   const play = new Path2D('M276 210v92l74-46z'); x.fillStyle = x.strokeStyle = '#0A0A0A'; x.lineWidth = 26; x.lineJoin = 'round'; x.fill(play); x.stroke(play); x.restore();
-  text('ApnaTube', 194, 153, 60, 600, '#F5F5F5'); text('Profile name', 96, 402, 34, 400, '#9C9C9C'); text(name, 96, 500, 84, 500, '#F5F5F5'); text('Access code', 96, 620, 34, 400, '#9C9C9C'); text(spaced(code), 96, 718, 84, 500, '#F5F5F5');
+  text('ApnaTube', 194, 153, 60, 600, '#F5F5F5'); text('Username', 96, 402, 34, 400, '#9C9C9C'); text(name, 96, 500, 84, 500, '#F5F5F5'); text('Access code', 96, 620, 34, 400, '#9C9C9C'); text(spaced(code), 96, 718, 84, 500, '#F5F5F5');
   text('Use this code to set a new passcode.', 96, 786, 34, 400, '#9C9C9C'); text('apnatube.vercel.app', 96, 975, 34, 400, '#9C9C9C'); text('Keep this safe', 984, 975, 34, 400, '#9C9C9C', true); return c;
 }
 async function drawCode(page, P) {
@@ -188,7 +182,7 @@ async function drawPublic(name) {
     seat(name, d);
     // Someone new asks three things: what is this, can I have it, how do I keep it. The page answers them in that order, and videos play without asking anything.
     const next = h('button', null, 'Make your own ApnaTube'); next.onclick = () => go('');
-    const keep = () => { if (!me) { next.textContent = 'Create a profile to keep it on every device'; next.onclick = () => go('profile'); } };
+    const keep = () => { if (!me) { next.textContent = 'Sign up to keep it on every device'; next.onclick = () => go('profile'); } };
     view.replaceChildren(bar(title, null, share2), h('p', { class: 'sub top' }, 'The best of YouTube, curated by ' + name), ...guests.map(C => {
       const add = !own && h('button', { class: 'text' }), look = () => { const t = twin(C); add.disabled = !!t && C.items.every(i => holds(t, i)); add.textContent = add.disabled ? 'Added' : 'Add to mine'; };
       if (add) { look(); add.onclick = () => { addShared(C, look); look(); keep(); }; if (add.disabled) keep(); }

@@ -14,7 +14,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Words promise something to look forward to, never a limit. "Only what you choose" and "Watch what you came for" were turned down: they work against what makes people want to watch.
 - Simple words, no em dashes. No AI, nothing paid, no secret in the code.
 - Repeat is one quiet button, one tap a step: off, once, collection, a count, always. It exists for chanting (Hanuman Chalisa 11 times, a mantra 108 times). Only full plays count, it reads "4 of 11", never 0, and it ends quietly.
-- Every page has one top line (`bar()`), a path that always reads one way: ApnaTube > Collections, logo > Movies. The logo is always in the same corner. The steps before this page open when tapped, so there is no back arrow. Me is always in the top right corner (`gear()`), after a page's own buttons: a person before signing in, my initial after. It is one door for profile and settings, because both answer "what is mine". While it is open the same button is a cross, and closes it back to exactly where he was, a video included. Escape does the same. On phones the logo stands for the name inside, so the collection's name gets the room.
+- Every page has one top line (`bar()`), a path that always reads one way: ApnaTube > Collections, logo > Movies. The logo is always in the same corner. The steps before this page open when tapped, so there is no back arrow. Me is always in the top right corner (`gear()`), after a page's own buttons: settings before logging in, my initial after. It is one door for account and settings, because both answer "what is mine". While it is open the same button is a cross, and closes it back to exactly where he was, a video included. Escape does the same. On phones the logo stands for the name inside, so the collection's name gets the room.
 - A computer is not a stretched phone (his words: it "doesn't feel great"). From 960 wide: a menu on the left with the logo on top and the collections listed below, one left edge for everything, playlists in columns. The top line there is only the page's name (the menu shows the way), Home has no filter (the menu lists the collections), and a card is one size on every page (`--cols`).
 - Same relationship, same look and behaviour. Chosen is always filled with ink. A name with an arrow always opens. A card always has the three dots with the same menu.
 - Words on screen are simple and positive: what people can do, not what goes wrong. Every sentence starts on its own line (`lines()`), so no word of the next one is left alone at a line's end.
@@ -26,7 +26,10 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Nothing is cut, covered or past the edge. `tests/app.py` measures every page on six screens with the longest names.
 
 ## Profiles
-- A profile is asked for on the first screen and never insisted on (`fresh()`): "Create profile", "Sign in", "Start without one". What was saved without one goes into it. A link to someone's page opens straight to the videos.
+- Someone new lands on one page (`landing.js`): one line, a short film, one button, and Log in. No menu and no icons until he has started (`fresh()`): three buttons, a menu and a person icon at once confused people. "Get started" opens Sign up, and "Skip for now" is there. What was saved without an account goes into it. A link to someone's page opens straight to the videos.
+- Words everyone knows: Sign up, Log in, Log out, Username, Passcode, Account. Not "profile".
+- The film is drawn by the app (CSS), so it starts at once, needs no player and follows light and dark. Its class names must never match the player's (`.film-count`, not `.count`).
+- The owner of the database can set a new passcode for someone in Supabase, but can never know who is asking. So the app offers no such thing, and says nothing about it.
 - Nothing of the device is asked for: no email, no phone number, no Face ID. He turned those down: nobody trusts a new site with them.
 - **One rule: knowing something never opens a profile.** A personal question was built and taken out, because people close to you know the answer. A profile opens with its passcode, or its access code, which the app makes and gives as a picture. The code sets a new passcode, works once, and a new one comes with it.
 - Passcode rule, on the page and on the server: 8 or more characters, with a capital, a small letter, a number and a symbol (`PASS`, his choice). Each part gets a tick as it is typed.
@@ -35,7 +38,7 @@ A personal YouTube library. Only what the owner chose is here, and it ends. Fami
 - Addresses: /@name, /signin, /signup, /profile (`vercel.json`). `index.html` names its files from the root (`/app.js`), so an address with a slash at the end works too.
 
 ## How it is built
-Plain HTML, CSS and JavaScript. No build step. `app.js` has every screen, `profile.js` profiles, saving on every device and someone's page, `visits.js` the visitor count, `sw.js` offline use, `vercel.json` the security headers.
+Plain HTML, CSS and JavaScript. No build step. `app.js` has every screen, `landing.js` the first page, `profile.js` profiles, saving on every device and someone's page, `visits.js` the visitor count, `sw.js` offline use, `vercel.json` the security headers.
 - Saved in `localStorage` under `apnatube.v1`. Never rename it: people would lose their library.
 - **Two parts that never mix** (`blank()`): collections and videos could be shared one day. `seen`, `at`, `habit` and `last` are private and must never be shared.
 - `stamp()` runs in every save: it dates each collection (`made`, `changed`) and notes deletions in `gone`, ready for syncing two devices.
